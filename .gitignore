@@ -79,3 +79,4 @@ obj_dir_bridge/
 tmp/
 .vscode/
 build/
+.obsidian/

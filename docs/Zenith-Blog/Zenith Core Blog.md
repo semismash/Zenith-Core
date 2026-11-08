@@ -99,6 +99,11 @@ Anyways, in this project, this CPU has three distinct versions, that I created t
 - Forwarded: Upgrade to pipelining for resolving most data hazards, switching stalling for directly forwarding the executed values to the newer instructions, increasing instruction throughput.
 - Branch Prediction: \[NOT COVERED\] Upgrade to pipelining to mitigate control hazards, by predicting the outcome of the branch based on its address to prevent unnecessary flushes in the pipeline.
 While designing my core, I created each version in the aforementioned chronological order. As a result, I'll cover each part one by one, covering it from the perspective of an engineer designing it for the first time.
+> [Note]
+> This blog uses the SystemVerilog Hardware Description Language (HDL) and expects readers to have a basic knowledge of either Verilog or SystemVerilog.  However, if you don't know either of them in depth, the code snippets will have comments explaining it. In addition, check the content for further information, as each code snippet will be explained there regardless.
+> [Tip] 
+> Here is a cool resource to learn Verilog. It's from NandLand: [Click Here](https://nandland.com/learn-verilog/)
+> For SystemVerilog, check out ChipVerify instead: [Click here](https://chipverify.com/systemverilog/systemverilog-tutorial)
 ### Single Cycle: The Humble Beginnings
 Let's begin with the very heart of the core! After all, we need something to actually compute our instruction, haha :P
 But before we start, let's ask ourselves a simple question: What EXACTLY does a CPU do?
@@ -117,6 +122,23 @@ With this, we have constructed two models on our CPU which we can refer from:
 	- Execute (EX): Calculate the output of the instruction from the fetched data and give the output accordingly.
 	- Memory Access (MEM): Access the data memory if required, either by loading the data into the CPU, or by storing data from the CPU back in the data memory.
 	- Write Back (WB): Write back the final calculated or loaded into the register file for reuse, using the specified register address.
+Personally, I prefer referring to model two for our RTL as it makes implementing pipelining WAYY easier in the future. But honestly, both work.
+> [Advice]
+> RTL is pretty critical, considering it directly translates to what your microchip does. Sooo... you can imagine it's pretty important to have RTL that's, well, actually understandable. You need to put your brain power in understanding the logic and how registers talk to each other, not spend half your time trying to understand your code. So a couple of tips in mind to keep while writing RTL:
+> 1) Give every module a specific purpose, and give them their own files: Make sure that a single module doesn't do too many different things, and that every module does something specific. Of course, if a part of the circuit does multiple things that aggregately contribute to a single stage, then you can and should include it as part of a single module. It helps to think of it this way - a module is a unit which is independent enough to give outputs of the particular stage without the help of other independent modules. If your module cannot do that, include enough function until it does. If your module does multiple independent things simultaneously, then split it.
+> 2) Name your modules, ports, variables, and files properly: More important than it seems. When someone reads through your code (or you read it yourself), having proper and consistent naming schemes in mind makes code much MUCH less of a headache for anyone to read.  And PLEASE, do NOT mix and match naming schemes all over the place, like using `snake_case` for some ports, and `CamelCase` for others. I recently participated in a competition with one of the tasks being building a CPU from the given templates, and the provided template was PAINFUL to modify as it did not use any consistent naming patterns whatsoever... so yeah. Use proper naming schemes, hehe :)
+> 3) Use modern Verilog practices: Verilog is a really REALLY old language, like 4 decades old or something like that. As such, it has some weird, quirky features that make it seem dated or even otherworldly, such as `begin` and `end` for declaring scopes, separate `reg` and `wire` types, and other design flaws that made messing up RTL surprisingly easy. This blog uses its younger sister, SystemVerilog, which adds features that fix these issues, but does not remove the old syntax and semantics to preserve backwards compatibility. In any case, there a lot of good practices, such as using proper assignment statements (`<=` for sequential vs `=` for combinational and other scenarios), utilizing `else` in conditional blocks and `default` in case blocks to prevent unintended latches, and most importantly... for the love of god, do NOT use positional assignments, as it's not just extremely annoying during debugging, but also actively DANGEROUS when adding new ports, as it causes wiring mismatches that can be a pain to catch later on (something that I learnt the hard way as the templates in the aforementioned competition ALL used positional wiring, and it was genuinely really painful to hunt for cascading wiring bugs caused by this).
+> Discussing about HDL and Verilog itself is against the scope of what this blog covers, and I'll not go too deep into it, so check out the links I shared before. However, I do feel it was necessary to mention this, due to how critical writing proper RTL can be, not just in the short run for debugging and verification, but also in the long run as one plans to expand upon the design.
+
+Now, let's begin with the CPU components. I'll keep the design parts short and concise, with a suitable code snippet.
+#### Top-level package
+Verilog has this neat little thing called 'packages', which we can create in our programs as a kind of 'single source of truth' for the rest of our program to use. Here, we can define quite a few things -
+- Word Width - 32-bit Word Width as specified by the RV32I spec
+- Register Address width - 5-bit Register Address width, obtained from 32 GPRs by log2(32)  = 5, and confirmed by RV32I encoding
+- Enums for Opcodes, ALU Ops, Immediate Types, and Memory Access Strobes, more on this later
+- Datatypes for specific buses, for ease of use
+#### Register File
+This is where our CPU stores the result of all of its operations. Think of it kind of like a super fast memory the CPU can use to 
 ## Our Core works in Software... But what about in the Real World?
 ## The BIOS Protocol — A Language so We can Talk to Our Core
 ## BIOS Firmware — 1500 Deterministic Lines of Pure Assembly, and Pure Agony

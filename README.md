@@ -10,6 +10,11 @@ The project contains the following components -
 - Core simulation using Verilator, and FPGA implementation, executed directly via Make.
 - Extensive documentation for every part of the stack, allowing users to easily access, refer to, or even reproduce the same results as over here. (NOTE: Documentation is still being updated properly, so the current documentation is not final.)
 
+### IMPORTANT
+**Status**: this README is out of date and is being updated after 27 November.
+Zenith builds on riscVia (original core, testbench, branch predictor): [riscVia](https://github.com/semismash/riscVia)
+Design Documents: [docs/](docs/)
+
 ## How to Use
 
 ### Toolchain (Windows)
