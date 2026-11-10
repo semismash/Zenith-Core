@@ -6,9 +6,12 @@ The project contains the following components -
 - Custom 5-stage Pipelined RV32I Core with forwarding, telemetry tracking, AXI4Lite implementation, and UART communication.
 - Handwritten BIOS firmware in RV32I assembly, allowing the user to interact with the CPU, providing functionality such as program loading and execution, self test, telemetry, device data info, etc.
 - Fully custom designed unified protocol that allows communication between the CPU core via its firmware, and the client using the device.
-- Custom designed CLI tool, allowing user-friendly interacting with the core, both in simulation and in hardware.
+- Custom designed CLI tool, allowing user-friendly interacting with the core, both in simulation and in ha
+- rdware.
 - Core simulation using Verilator, and FPGA implementation, executed directly via Make.
 - Extensive documentation for every part of the stack, allowing users to easily access, refer to, or even reproduce the same results as over here. (NOTE: Documentation is still being updated properly, so the current documentation is not final.)
+
+(NOTE: Demo isn't uploaded here, check out my LinkedIn post: [Click Here](https://lnkd.in/p/dRxKVmkE))
 
 ### IMPORTANT
 **Status**: this README is out of date and is being updated after 27 November.
