@@ -874,7 +874,9 @@ namespace client_mod {
                 break;
             case SessionState::ProgramRunning:
                 if (hold_deadline && now >= *hold_deadline) flush_hold(ev);
-                if (program_notice_at && now >= *program_notice_at) {
+                // "still running" notice disabled for now (interrupts typing at the prompt); the
+                // re-arm bookkeeping below is left in place so this is a one-line revert later.
+                if (false && program_notice_at && now >= *program_notice_at) {
                     ev.push_back(rsp::EvProgramStillRunning{});
                     program_notice_at.reset();
                 }
