@@ -34,16 +34,38 @@ FAULT_LEDS = 0xE
 
 # ------------------------------------------------------------------------------------------------ helpers
 def sv_sources():
-    """Packages first (same rule as the makefile / build.tcl), then every other .sv under src/design."""
+    """Packages first (same rule as the makefile / build.tcl), then every other .sv under src/design.
+    Paths are relative to the repo root (commands run with cwd=ROOT), like the makefile does, so a Perl-based
+    Verilator on Windows never sees C:/ paths."""
     pkgs = [os.path.join(DESIGN, "rv32i.sv"), os.path.join(DESIGN, "uart.sv")]
     found = []
     for d, _, files in os.walk(DESIGN):
         found += [os.path.join(d, f) for f in files if f.endswith(".sv")]
-    return pkgs + sorted(f for f in found if f not in pkgs)
+    srcs = pkgs + sorted(f for f in found if f not in pkgs)
+    return [rel(f) for f in srcs]
+
+
+def rel(path):
+    return os.path.relpath(path, ROOT).replace(os.sep, "/")
+
+
+def wrap_for_windows(cmd):
+    """On Windows (MSYS2) tools like `verilator` are Perl/shell scripts, which CreateProcess cannot start
+    directly: run them through sh. Real executables (.exe) are started as they are."""
+    if os.name != "nt":
+        return cmd
+    exe = shutil.which(cmd[0])
+    if exe is None or exe.lower().endswith((".exe", ".com", ".bat", ".cmd")):
+        return cmd
+    sh_path = shutil.which("sh")
+    if sh_path is None:
+        return cmd
+    return [sh_path, "-c", " ".join(shlex.quote(c) for c in cmd)]
 
 
 def sh(cmd, cwd=None, timeout=None):
-    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    p = subprocess.run(wrap_for_windows(cmd), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       timeout=timeout)
     return p.returncode, p.stdout
 
 
@@ -83,8 +105,8 @@ def harness_command(args):
         print("[build] Verilator harness (log: build/test/build.log)")
         os.makedirs(obj, exist_ok=True)
         cmd = [args.verilator, "--cc", "--exe", "--build", "-j", str(args.jobs), "-Wall", "-Wno-fatal",
-               "--trace", "--public-flat-rw", f"-I{DESIGN}", "--Mdir", obj, "-CFLAGS", "-O2", "-LDFLAGS", "-O2",
-               *sv_sources(), os.path.join(TESTS, "harness", "test_main.cpp"), "--top-module", "top"]
+               "--trace", "--public-flat-rw", f"-I{rel(DESIGN)}", "--Mdir", rel(obj), "-CFLAGS", "-O2", "-LDFLAGS", "-O2",
+               *sv_sources(), rel(os.path.join(TESTS, "harness", "test_main.cpp")), "--top-module", "top"]
         t0 = time.time()
         rc, out = sh(cmd, cwd=ROOT)
         with open(os.path.join(BUILD, "build.log"), "w") as f:
@@ -107,7 +129,7 @@ def suite_unit(res, args):
 
 def suite_lint(res, args):
     print("[lint] verilator --lint-only -Wall")
-    rc, out = sh([args.verilator, "--lint-only", "-Wall", "-Wno-fatal", f"-I{DESIGN}", *sv_sources(),
+    rc, out = sh([args.verilator, "--lint-only", "-Wall", "-Wno-fatal", f"-I{rel(DESIGN)}", *sv_sources(),
                   "--top-module", "top"], cwd=ROOT)
     os.makedirs(BUILD, exist_ok=True)
     with open(os.path.join(BUILD, "lint.log"), "w") as f:
