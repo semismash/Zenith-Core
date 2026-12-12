@@ -146,6 +146,13 @@ def suite_lint(res, args):
     with open(os.path.join(BUILD, "lint.log"), "w") as f:
         f.write(out)
     errors = [l for l in out.splitlines() if l.startswith("%Error")]
+    # Verilator exits non-zero for errors or when it can't be launched (e.g. not on PATH).
+    # Without this check, "no output" would be read as "zero warnings".
+    if rc != 0 and not errors:
+        res.add("lint", "verilator ran", False,
+                f"verilator exited {rc} with no %Error lines (not on PATH?). Run from the MSYS2 UCRT64 shell.\n"
+                + out.strip()[-300:])
+        return
     counts = {}
     for l in out.splitlines():
         m = re.match(r"%Warning-([A-Z0-9_]+):", l)
@@ -153,6 +160,10 @@ def suite_lint(res, args):
             counts[m.group(1)] = counts.get(m.group(1), 0) + 1
     if errors:
         res.add("lint", "no errors", False, "\n".join(errors[:10]))
+        return
+    if not counts and not any(l.startswith("%Warning") for l in out.splitlines()) and args.update_baseline:
+        res.add("lint", "refusing to write an empty baseline", False,
+                "verilator reported no warnings at all; that is almost certainly a tool problem. See build/test/lint.log")
         return
     if args.update_baseline or not os.path.exists(LINT_BASELINE):
         os.makedirs(os.path.dirname(LINT_BASELINE), exist_ok=True)
