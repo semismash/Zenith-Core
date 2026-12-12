@@ -8,7 +8,6 @@ module stall_unit(
     input logic id_ex_rd_not_x0,
     // classification bits to check read and write to stall accordingly
     input logic id_ex_mem_read,     // if load (load-use)
-    input logic id_ex_reg_write,    // if writing to reg (mostly to disqualify non-load instructions)
     input logic branch_taken,       // check if a branch was taken, to stall control hazards for now
     input logic data_fetch_valid,   // for load-store unit = !mem_stage_busy (request not accepted yet, or MMIO store waiting for its B)
     input logic wb_data_wait,       // load in WB and its R has not arrived -> freeze every stage
@@ -53,7 +52,7 @@ module stall_unit(
         meta_branch_flush   = 1'b0;
         meta_is_instr       = 1'b0;
 
-        is_l_use_no_gap = id_ex_mem_read && id_ex_reg_write && id_ex_rd_not_x0 &&
+        is_l_use_no_gap = id_ex_mem_read && id_ex_rd_not_x0 &&   // (a load always has reg_write set, so that term is redundant)
             ((if_id_rs1_valid && dep_id_ex_rd_if_id_rs1) || (if_id_rs2_valid && dep_id_ex_rd_if_id_rs2));
 
         if (freeze) begin                       // STOP / HALT, hold every stage, nothing is counted

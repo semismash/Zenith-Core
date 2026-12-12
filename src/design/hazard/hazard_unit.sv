@@ -1,9 +1,11 @@
 import rv32i::*;
 
 module hazard_unit (
-    // IF/ID (incl. OpCode bits)
-    input OpCode if_id_opcode,  // x
-    input OpCode id_ex_opcode,  // x
+    // what the instructions read
+    input logic if_id_uses_rs1, // x (decoder: the ID instruction reads rs1 / rs2)
+    input logic if_id_uses_rs2, // x
+    input logic id_ex_use_rs1,  // x (registered in ID/EX: the EX instruction reads a real, non-x0 rs1 / rs2)
+    input logic id_ex_use_rs2,  // x
     input RegAddr if_id_rs1,    // x
     input RegAddr if_id_rs2,    // x
     // ID/EX
@@ -16,7 +18,6 @@ module hazard_unit (
     input RegAddr mem_wb_rd,    // x
     // TO STALL UNIT DIRECTLY
     input logic id_ex_mem_read,     // if load (X)
-    input logic id_ex_reg_write,    // if reg write (X)
     input logic branch_taken,       // check if a branch was taken, to stall control hazards for now (X)
     input logic data_fetch_valid,   // x
     input logic wb_data_wait,       // load in WB without its R (X)
@@ -54,20 +55,11 @@ module hazard_unit (
     logic dep_mem_wb_rd_id_ex_rs1;
     logic dep_mem_wb_rd_id_ex_rs2;
 
-    logic id_ex_rs1_not_x0;
-    logic id_ex_rs2_not_x0;
     logic id_ex_rd_not_x0;
-
-    logic if_id_rs1_valid;
-    logic if_id_rs2_valid;
-    logic id_ex_rs1_valid;
-    logic id_ex_rs2_valid;
 
     dep_analyzer u_dep_analyzer (
         // dependency analyzer
-        // IF/ID (incl. OpCode bits)
-        .if_id_opcode               (if_id_opcode),     // x
-        .id_ex_opcode               (id_ex_opcode),     // x
+        // IF/ID
         .if_id_rs1                  (if_id_rs1),        // x
         .if_id_rs2                  (if_id_rs2),        // x
         // ID/EX
@@ -89,16 +81,7 @@ module hazard_unit (
         .dep_mem_wb_rd_id_ex_rs1    (dep_mem_wb_rd_id_ex_rs1),  // x
         .dep_mem_wb_rd_id_ex_rs2    (dep_mem_wb_rd_id_ex_rs2),  // x
         // extra bits to check if its not zero regiter
-        .id_ex_rs1_not_x0           (id_ex_rs1_not_x0), // x
-        .id_ex_rs2_not_x0           (id_ex_rs2_not_x0), // x
-        .id_ex_rd_not_x0            (id_ex_rd_not_x0),  // x
-        // check if rs1 or rs2 usage is even valid
-        // for stall unit (lcad use with no gap)
-        .if_id_rs1_valid            (if_id_rs1_valid),  // x
-        .if_id_rs2_valid            (if_id_rs2_valid),  // x
-        // for forwardable hazards
-        .id_ex_rs1_valid            (id_ex_rs1_valid),  // x
-        .id_ex_rs2_valid            (id_ex_rs2_valid)   // x
+        .id_ex_rd_not_x0            (id_ex_rd_not_x0)  // x
     );
 
     stall_unit u_stall_unit (
@@ -109,15 +92,14 @@ module hazard_unit (
         .id_ex_rd_not_x0           (id_ex_rd_not_x0),           // x
         // classification bits to check read and write to stall accordingly
         .id_ex_mem_read            (id_ex_mem_read), // if load (load-use)                                              // x
-        .id_ex_reg_write           (id_ex_reg_write), // if writing to reg (mostly to disqualify non-load instructions) // x
         .branch_taken              (branch_taken), // check if a branch was taken, to stall control hazards for now     // x
         .data_fetch_valid          (data_fetch_valid),  // x
         .wb_data_wait              (wb_data_wait),      // x
         .freeze                    (freeze),            // x
         .stop_in_flight            (stop_in_flight),    // x
         // if read registers are even valid to begin with
-        .if_id_rs1_valid           (if_id_rs1_valid),
-        .if_id_rs2_valid           (if_id_rs2_valid),
+        .if_id_rs1_valid           (if_id_uses_rs1),
+        .if_id_rs2_valid           (if_id_uses_rs2),
         // OUTPUTS
         .pc_enable                 (pc_enable),     // x
         .if_id_enable              (if_id_enable),  // x
@@ -135,21 +117,15 @@ module hazard_unit (
 
     fwd_unit u_fwd_unit (
         // Dependencies
-        // ID/EX
-        .dep_id_ex_rd_if_id_rs1     (dep_id_ex_rd_if_id_rs1),   // x
-        .dep_id_ex_rd_if_id_rs2     (dep_id_ex_rd_if_id_rs2),   // x
         // EX/MEM
         .dep_ex_mem_rd_id_ex_rs1    (dep_ex_mem_rd_id_ex_rs1),  // x
         .dep_ex_mem_rd_id_ex_rs2    (dep_ex_mem_rd_id_ex_rs2),  // x
         // MEM/WB
         .dep_mem_wb_rd_id_ex_rs1    (dep_mem_wb_rd_id_ex_rs1),  // x
         .dep_mem_wb_rd_id_ex_rs2    (dep_mem_wb_rd_id_ex_rs2),  // x
-        // non-zero bits to prevent accidental stalls if using locked zero register
-        .id_ex_rs1_not_x0           (id_ex_rs1_not_x0),     // x
-        .id_ex_rs2_not_x0           (id_ex_rs2_not_x0),     // x
-        // if read registers are even valid to begin with
-        .id_ex_rs1_valid            (id_ex_rs1_valid),      // x
-        .id_ex_rs2_valid            (id_ex_rs2_valid),      // x
+        // the EX instruction reads a real (non-x0) rs1 / rs2
+        .id_ex_use_rs1              (id_ex_use_rs1),        // x
+        .id_ex_use_rs2              (id_ex_use_rs2),        // x
         // write signal from registers
         .ex_mem_reg_write           (ex_mem_reg_write),     // x
         .mem_wb_reg_write           (mem_wb_reg_write),     // x

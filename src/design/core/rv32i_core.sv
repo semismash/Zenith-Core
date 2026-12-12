@@ -149,7 +149,6 @@ module rv32i_core (
     // IF/ID
     Word if_id_pc;
     Instruction if_id_instr;
-    OpCode if_id_opcode;
     RegAddr if_id_rs1_addr;
     RegAddr if_id_rs2_addr;
 
@@ -161,6 +160,10 @@ module rv32i_core (
     logic d_is_jal;
     logic d_is_jalr;
     logic d_stop;
+    logic d_uses_rs1;           // the ID instruction reads rs1 / rs2 (opcode based)
+    logic d_uses_rs2;
+    logic id_use_rs1;           // ... and it is a real register (not x0): this is what ID/EX carries to the forwarding selects
+    logic id_use_rs2;
 
     // imm
     Word imm_val;
@@ -171,7 +174,6 @@ module rv32i_core (
     RegAddr id_ex_rs1_addr;
     RegAddr id_ex_rs2_addr;
     RegAddr id_ex_rd_addr;
-    OpCode id_ex_opcode;
     Word id_ex_rs1_data;
     Word id_ex_rs2_data;
     Word fwd_store_data;  // rs2, forwarded, for store-data path (bypasses the ALU entirely so needs its own mux)
@@ -192,6 +194,8 @@ module rv32i_core (
     logic id_ex_stop;           
     logic id_ex_illegal;        
     logic id_ex_if_fault;       
+    logic id_ex_use_rs1;
+    logic id_ex_use_rs2;
 
     // alu
     AluOp alu_op;
@@ -349,7 +353,6 @@ module rv32i_core (
     );
 
     // direct primitive slice (does not require explicit decoding)
-    assign if_id_opcode     = OpCode'(if_id_instr[6:0]);
     assign if_id_rs1_addr   = RegAddr'(if_id_instr[19:15]);
     assign if_id_rs2_addr   = RegAddr'(if_id_instr[24:20]);
 
@@ -382,10 +385,16 @@ module rv32i_core (
         //.pcinc_in2_doi  (pc_in2_sel), (CHECK AGAIN)
         // funct3
         .funct3         (funct3),
+        // register usage
+        .uses_rs1       (d_uses_rs1),
+        .uses_rs2       (d_uses_rs2),
         // panic
         .illegal_instr  (illegal_instr_fault),
         .stop           (d_stop)            // goes down the pipe, the stop port is the sticky flag now
     );
+
+    assign id_use_rs1 = d_uses_rs1 && (rs1_addr != '0);
+    assign id_use_rs2 = d_uses_rs2 && (rs2_addr != '0);
 
     id_ex u_id_ex (
         // clk and reset
@@ -394,7 +403,8 @@ module rv32i_core (
         .stall            (!hz_id_ex_enable),
         .clear            (hz_id_ex_clear),
         // input
-        .i_opcode         (if_id_opcode),
+        .i_use_rs1        (id_use_rs1),
+        .i_use_rs2        (id_use_rs2),
         .i_pc             (if_id_pc),
         .i_rs1_addr       (rs1_addr),
         .i_rs2_addr       (rs2_addr),
@@ -419,7 +429,8 @@ module rv32i_core (
         .i_illegal        (id_kill),                    // decode-illegal or fetch fault, flushed with the instruction if it was on a wrong path
         .i_if_fault       (if_id_fault),
         // output
-        .o_opcode         (id_ex_opcode),
+        .o_use_rs1        (id_ex_use_rs1),
+        .o_use_rs2        (id_ex_use_rs2),
         .o_pc             (id_ex_pc),
         .o_rs1_addr       (id_ex_rs1_addr),
         .o_rs2_addr       (id_ex_rs2_addr),
@@ -685,9 +696,11 @@ module rv32i_core (
     );
 
     hazard_unit u_hazard_unit ( // X
-        // IF/ID (incl. OpCode bits)
-        .if_id_opcode          (if_id_opcode),
-        .id_ex_opcode          (id_ex_opcode),
+        // what the ID / EX instructions read
+        .if_id_uses_rs1        (d_uses_rs1),
+        .if_id_uses_rs2        (d_uses_rs2),
+        .id_ex_use_rs1         (id_ex_use_rs1),
+        .id_ex_use_rs2         (id_ex_use_rs2),
         .if_id_rs1             (if_id_rs1_addr),
         .if_id_rs2             (if_id_rs2_addr),
         // ID/EX
@@ -700,7 +713,6 @@ module rv32i_core (
         .mem_wb_rd             (mem_wb_rd_addr),
         // TO STALL UNIT DIRECTLY
         .id_ex_mem_read        (id_ex_mem_read),    // if load (X)
-        .id_ex_reg_write       (id_ex_reg_write),   // if reg write (X)
         .branch_taken          (branch_taken),      // check if a branch was taken, to stall control hazards for now (X)
         .data_fetch_valid      (data_fetch_valid),
         .wb_data_wait          (wb_data_wait),          

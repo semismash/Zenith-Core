@@ -6,7 +6,8 @@ module id_ex (  // 162 bits
     input logic stall,
     input logic clear,  // synchronous active high clear
 
-    input OpCode i_opcode,        // 7 bits
+    input logic i_use_rs1,        // 1 bit: the instruction reads a real (non-x0) rs1
+    input logic i_use_rs2,        // 1 bit: same for rs2
     input Word i_pc,              // 32 bits
     input RegAddr i_rs1_addr,     // 5 bits
     input RegAddr i_rs2_addr,     // 5 bits
@@ -31,7 +32,8 @@ module id_ex (  // 162 bits
     input logic i_illegal,        // 1 bit
     input logic i_if_fault,       // 1 bit
 
-    output OpCode o_opcode,
+    output logic o_use_rs1,
+    output logic o_use_rs2,
     output Word o_pc,
     output RegAddr o_rs1_addr,
     output RegAddr o_rs2_addr,
@@ -59,7 +61,8 @@ module id_ex (  // 162 bits
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin   // async reset split from the synchronous clear
-            o_opcode       <= OP_I;    // bubble opcode canonical NOP
+            o_use_rs1     <= '0;    // a bubble reads nothing
+            o_use_rs2     <= '0;
             o_pc           <= '0;
             o_rs1_addr     <= '0;
             o_rs2_addr     <= '0;
@@ -84,7 +87,8 @@ module id_ex (  // 162 bits
             o_illegal      <= '0;    
             o_if_fault     <= '0;    
         end else if (clear) begin   // synchronous clear (flush / load-use bubble / stop squash), now its own branch
-            o_opcode       <= OP_I;   
+            o_use_rs1     <= '0;    // a bubble reads nothing
+            o_use_rs2     <= '0;
             o_pc           <= '0;     
             o_rs1_addr     <= '0;     
             o_rs2_addr     <= '0;     
@@ -109,7 +113,8 @@ module id_ex (  // 162 bits
             o_illegal      <= '0;     
             o_if_fault     <= '0;     
         end else if (!stall) begin  // do normal logic if NOT a stall
-            o_opcode       <= i_opcode;
+            o_use_rs1      <= i_use_rs1;
+            o_use_rs2      <= i_use_rs2;
             o_pc           <= i_pc;
             o_rs1_addr     <= i_rs1_addr;
             o_rs2_addr     <= i_rs2_addr;

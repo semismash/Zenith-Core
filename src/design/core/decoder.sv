@@ -41,6 +41,10 @@ module decoder #(
     // funct3
     output logic [2:0] funct3,
 
+    // register usage, from the opcode only (not masked by illegal_instr): load-use check in ID, forwarding selects in EX
+    output logic uses_rs1,
+    output logic uses_rs2,
+
     // panic
     output logic illegal_instr,     // detects illegal instr, panics respectively
     output logic stop               // stop, but propagates through pipeline without emergency halt
@@ -105,11 +109,15 @@ module decoder #(
         imm_type = N;
         illegal_instr = 1'b0;
         stop = 1'b0;
+        uses_rs1 = 1'b0;
+        uses_rs2 = 1'b0;
 
         case (opcode)
             OP_R: begin
                 reg_write = 1'b1;
                 alu_op = calc_alu_op(1'b1);   // is_r_type = 1
+                uses_rs1 = 1'b1;
+                uses_rs2 = 1'b1;
                 alu_in2_roi = 1'b0;
                 if (!((instr[31:25] == 7'b0000000) || (instr[31:25] == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)))) begin  // only funct7 0000000, or 0100000 for SUB/SRA, is RV32I (e.g. M-extension MUL used to silently decode as ADD)
                     illegal_instr = 1'b1;
@@ -118,6 +126,7 @@ module decoder #(
             OP_I: begin
                 reg_write = 1'b1;
                 alu_op = calc_alu_op(1'b0);   // is_r_type = 0
+                uses_rs1 = 1'b1;
                 imm_type = I;
                 if ((funct3 == 3'b001 && instr[31:25] != 7'b0000000) ||
                     (funct3 == 3'b101 && instr[31:25] != 7'b0000000 && instr[31:25] != 7'b0100000)) begin
@@ -128,6 +137,7 @@ module decoder #(
             OP_I_L: begin   // x
                 reg_write = 1'b1; 
                 mem_to_reg = 1'b1;  // route from data mem to reg file
+                uses_rs1 = 1'b1;
                 mem_read = 1'b1;
                 imm_type = I;
                 if (funct3 == 3'b011 || funct3 == 3'b110 || funct3 == 3'b111) illegal_instr = 1'b1;
@@ -135,10 +145,13 @@ module decoder #(
             OP_I_E: begin
                 imm_type = I;
                 stop = 1'b1;        // ecall and ebreak will stop the CPU for now
+                uses_rs1 = 1'b1;    // kept from the old opcode list, harmless
             end
             OP_S: begin 
                 mem_write = 1'b1;
                 imm_type = S;
+                uses_rs1 = 1'b1;
+                uses_rs2 = 1'b1;
                 if (funct3 > 3'b010) illegal_instr = 1'b1;  // only SB/SH/SW exist
             end
             OP_B: begin
@@ -154,6 +167,8 @@ module decoder #(
                 endcase
                 imm_type = B;
                 is_branch = 1'b1;
+                uses_rs1 = 1'b1;
+                uses_rs2 = 1'b1;
             end
             OP_J: begin
                 reg_write = 1'b1; 
@@ -169,6 +184,7 @@ module decoder #(
                 //pcinc_in2_doi  = 1'b1;  // PC = rs1 + imm
                 imm_type = I;
                 is_jalr = 1'b1;
+                uses_rs1 = 1'b1;
                 if (funct3 != 3'b000) illegal_instr = 1'b1;
             end
             OP_LUI: begin
