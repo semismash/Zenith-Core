@@ -51,13 +51,15 @@ def rel(path):
 
 def wrap_for_windows(cmd):
     """On Windows (MSYS2) tools like `verilator` are Perl/shell scripts, which CreateProcess cannot start
-    directly: run them through sh. Real executables (.exe) are started as they are."""
+    directly, and shutil.which() does not even find them (no .exe extension): run anything that is not a
+    known .exe through sh."""
     if os.name != "nt":
         return cmd
     exe = shutil.which(cmd[0])
-    if exe is None or exe.lower().endswith((".exe", ".com", ".bat", ".cmd")):
+    if exe is not None and exe.lower().endswith((".exe", ".com", ".bat", ".cmd")):
         return cmd
-    sh_path = shutil.which("sh")
+    sh_path = shutil.which("sh") or next((p for p in ("C:/msys64/usr/bin/sh.exe", "C:/msys64/bin/sh.exe")
+                                          if os.path.exists(p)), None)
     if sh_path is None:
         return cmd
     return [sh_path, "-c", " ".join(shlex.quote(c) for c in cmd)]
