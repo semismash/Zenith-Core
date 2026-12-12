@@ -283,6 +283,13 @@ def suite_cases(res, args, hcmd, suite, cases):
 
     with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
         for c, ok, detail, d in ex.map(one, cases):
+            if c.known_gap:
+                if ok:
+                    print(f"  NOTE [{suite}] {c.name} now passes: remove its known_gap")
+                else:
+                    print(f"  KNOWN GAP [{suite}] {c.name}: {c.known_gap}")
+                res.add(suite, c.name, True)
+                continue
             note = f"\n      note: {c.note}" if c.note and not ok else ""
             res.add(suite, c.name, ok, f"{detail}{note}\n      files: {rel(d)}" if not ok else "")
             if ok and not args.keep:

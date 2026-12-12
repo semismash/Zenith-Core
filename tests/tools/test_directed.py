@@ -57,6 +57,13 @@ class IssFaultTests(unittest.TestCase):
         self.assertEqual(self.run_words(R.li32(5, 0x40000) + [R.jalr(0, 5, 0)]).led(), R.LED_FETCH)
         self.assertEqual(self.run_words([R.ECALL]).led(), R.LED_STOP)
 
+    def test_halfword_rule(self):
+        # Zenith: a halfword may sit at byte offset 0, 1, 2 of a word; offset 3 would cross the word and faults
+        for off, led in ((0, R.LED_STOP), (1, R.LED_STOP), (2, R.LED_STOP), (3, R.LED_DATA)):
+            w = R.li32(5, R.RAM_BASE + off) + [R.load("lhu", 6, 5, 0), R.ECALL]
+            self.assertEqual(self.run_words(w).led(), led, off)
+        self.assertEqual(self.run_words(R.li32(5, R.RAM_BASE + 1) + [R.load("lw", 6, 5, 0), R.ECALL]).led(), R.LED_DATA)
+
     def test_mmio_sink(self):
         w = [R.lui(5, 0x80001), R.i_type("addi", 6, 0, 2), R.store("sw", 6, 5, 0), R.load("lw", 7, 5, 0), R.ECALL]
         self.assertEqual(self.run_words(w, mmio_sink=True).regs[7], 2)

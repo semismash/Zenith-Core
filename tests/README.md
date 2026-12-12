@@ -49,6 +49,8 @@ regenerates it.
   * `stop_*` / `shadow_*`: ecall/ebreak semantics, and that illegal / faulting / stopping instructions in the
     *shadow of a taken branch or jump* (never architecturally executed) do nothing. `precise_*`: an older fault or
     STOP wins over a younger illegal instruction.
+  A program with `known_gap` set (a documented RTL difference, e.g. imprecise fault ordering) is listed as
+  `KNOWN GAP` but does not fail the run; if it starts passing the runner tells you to remove the marker.
 * **stress** - nine real programs with independent oracles (Python `sorted`, `zlib.crc32`, `math.gcd`, a prime
   sieve...): bubble sort, Fibonacci (iterative and recursive), Collatz, sieve with byte stores, CRC32, memcpy +
   unaligned byte copy, 4x4 matrix multiply with a call/return multiplier, gcd. They also enable the telemetry
@@ -79,6 +81,9 @@ in HALT with exactly one fault LED set; the harness result file records the LED 
 
 ## Known simplifications
 
+* Zenith allows a halfword at byte offset 0, 1 or 2 of a word (it must not cross a word boundary); words must be
+  4-aligned. The ISS and the lane tests follow that rule (`lsu.sv`), which is stricter than nothing and looser than
+  the usual "naturally aligned" convention.
 * The ISS does not model MMIO. Programs that touch only the telemetry enable register (`stress_*`) run the ISS with
   the first 16 KiB of the MMIO region as scratch memory. Real MMIO / UART behaviour belongs to the system tests.
 * Addresses with bit 31 set are MMIO in the RTL (`rv32i::region_of`), so "unmapped" fault tests use addresses in

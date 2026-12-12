@@ -5,7 +5,7 @@ Memory map modelled (matches src/design/rv32i.sv):
   RAM  0x00002000 - 0x00021FFF
 Everything else is "unmapped" (MMIO is not modelled; tests that touch it are system tests, not ISS tests).
 
-Zenith specifics mirrored here: misaligned word/halfword accesses fault, a word of zeros is an illegal
+Zenith specifics mirrored here: a word access that is not 4-aligned and a halfword at byte offset 3 fault, a word of zeros is an illegal
 instruction, ECALL/EBREAK stop the CPU, and FENCE is a no-op. Faults end the run with a reason string.
 """
 
@@ -159,7 +159,9 @@ class Iss:
 
     # -- memory
     def _region(self, addr, size, write):
-        if addr & (size - 1) and size > 1:
+        # Zenith: words must be 4-aligned; a halfword may sit at byte offset 0, 1 or 2 of a word (it just must not
+        # cross a word boundary, i.e. offset 3 faults) - see lsu.sv
+        if (size == 4 and addr & 3) or (size == 2 and addr & 3 == 3):
             raise Fault(f"misaligned {size}-byte access at {addr:#010x}", "data")
         if self.mmio_sink and MMIO_BASE <= addr and addr + size <= MMIO_BASE + MMIO_SIZE:
             return self.mmio, addr - MMIO_BASE
