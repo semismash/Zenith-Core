@@ -179,7 +179,6 @@ module rv32i_core (
     logic id_ex_alu_in1_ropc;
     logic id_ex_alu_in2_roi;    // reconsider this, replace with branch taken condition later on
     AluOp id_ex_alu_op;
-    logic id_ex_alu_bypass;
     logic id_ex_mem_read;
     logic id_ex_mem_write;
     logic [2:0] id_ex_funct3;
@@ -198,7 +197,6 @@ module rv32i_core (
     AluOp alu_op;
     logic alu_in1_sel;
     logic alu_in2_sel;
-    logic alu_bypass;
     logic alu_zero;
     Word alu_out;
 
@@ -370,7 +368,6 @@ module rv32i_core (
         .alu_op         (alu_op),
         .alu_in1_ropc   (alu_in1_sel),
         .alu_in2_roi    (alu_in2_sel),
-        .alu_bypass     (alu_bypass),
         // REG FILE
         .reg_write      (reg_w_enable),
         // LSU
@@ -408,7 +405,6 @@ module rv32i_core (
         .i_alu_in1_ropc   (alu_in1_sel),
         .i_alu_in2_roi    (alu_in2_sel),
         .i_alu_op         (alu_op),
-        .i_alu_bypass     (alu_bypass),
         .i_mem_read       (mem_read & ~id_kill),        // an illegal or faulted instruction carries no side effects to EX
         .i_mem_write      (mem_write & ~id_kill),       // ditto
         .i_funct3         (funct3),
@@ -434,7 +430,6 @@ module rv32i_core (
         .o_alu_in1_ropc   (id_ex_alu_in1_ropc),
         .o_alu_in2_roi    (id_ex_alu_in2_roi),
         .o_alu_op         (id_ex_alu_op),
-        .o_alu_bypass     (id_ex_alu_bypass),
         .o_mem_read       (id_ex_mem_read),
         .o_mem_write      (id_ex_mem_write),
         .o_funct3         (id_ex_funct3),
@@ -453,7 +448,6 @@ module rv32i_core (
     alu u_alu(  // x
         // from ID
         .alu_op             (id_ex_alu_op),
-        .alu_bypass         (id_ex_alu_bypass),
         .imm_to_reg         (id_ex_imm_to_reg),
         // from REG FILE
         .r_data1            (id_ex_rs1_data),

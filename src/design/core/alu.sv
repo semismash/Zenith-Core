@@ -6,7 +6,6 @@ module alu #(
 )(
     input AluOp alu_op,
 
-    input logic alu_bypass,     // bypass ALU completely, output zero
     input logic imm_to_reg,     // imm value directly is ALU output
 
     input Word r_data1,
@@ -39,9 +38,7 @@ module alu #(
     always_comb begin
         data1 = '0;
         data2 = '0;
-        if (alu_bypass) begin
-            alu_out = '0;
-        end else if (imm_to_reg) begin
+        if (imm_to_reg) begin
             alu_out = imm;
         end else begin
             // forward takes priority over normal source, independent of data2

@@ -1,6 +1,6 @@
 import rv32i::*;
 
-module id_ex (  // 163 bits
+module id_ex (  // 162 bits
     input logic clk,
     input logic rst_n,  // asynchronous active low reset
     input logic stall,
@@ -17,7 +17,6 @@ module id_ex (  // 163 bits
     input logic i_alu_in1_ropc,   // 1 bit
     input logic i_alu_in2_roi,    // 1 bit
     input AluOp i_alu_op,         // 4 bits
-    input logic i_alu_bypass,     // 1 bit
     input logic i_mem_read,       // 1 bit
     input logic i_mem_write,      // 1 bit
     input logic [2:0] i_funct3,   // 3 bits
@@ -43,7 +42,6 @@ module id_ex (  // 163 bits
     output logic o_alu_in1_ropc,
     output logic o_alu_in2_roi,
     output AluOp o_alu_op,
-    output logic o_alu_bypass,
     output logic o_mem_read,
     output logic o_mem_write,
     output logic [2:0] o_funct3,
@@ -72,7 +70,6 @@ module id_ex (  // 163 bits
             o_alu_in1_ropc <= '0;
             o_alu_in2_roi  <= 1'b1;    // NOP takes ALU in2 from imm, same as the decoder's output for addi
             o_alu_op       <= ADD;    // add by default
-            o_alu_bypass   <= '0;
             o_mem_read     <= '0;
             o_mem_write    <= '0;
             o_funct3       <= '0;
@@ -97,8 +94,7 @@ module id_ex (  // 163 bits
             o_imm_val      <= '0;     
             o_alu_in1_ropc <= '0;     
             o_alu_in2_roi  <= 1'b1;   
-            o_alu_op       <= ADD;    
-            o_alu_bypass   <= '0;     
+            o_alu_op       <= ADD;       
             o_mem_read     <= '0;     
             o_mem_write    <= '0;     
             o_funct3       <= '0;     
@@ -124,7 +120,6 @@ module id_ex (  // 163 bits
             o_alu_in1_ropc <= i_alu_in1_ropc;
             o_alu_in2_roi  <= i_alu_in2_roi;
             o_alu_op       <= i_alu_op;
-            o_alu_bypass   <= i_alu_bypass;
             o_mem_read     <= i_mem_read;
             o_mem_write    <= i_mem_write;
             o_funct3       <= i_funct3;

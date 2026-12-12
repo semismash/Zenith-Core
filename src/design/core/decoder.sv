@@ -21,7 +21,6 @@ module decoder #(
     output AluOp alu_op,        // alu specific operation
     output logic alu_in1_ropc,  // picks between alu first input being reg(0) or pc(1)
     output logic alu_in2_roi,   // picks between alu second input being reg(0) or imm(1)
-    output logic alu_bypass,
 
     // REG FILE
     output logic reg_write,     // if it writes back to a register
@@ -87,7 +86,6 @@ module decoder #(
 
         alu_in1_ropc = 1'b0;    // by default, take alu 1 from register
         alu_in2_roi  = 1'b1;    // by default, take alu 2 from imm gen
-        alu_bypass   = 1'b0;
 
         reg_write    = 1'b0;    // by default, dont write back to reg file
         mem_write    = 1'b0;    // by default, don't write to mem
@@ -134,8 +132,7 @@ module decoder #(
                 imm_type = I;
                 if (funct3 == 3'b011 || funct3 == 3'b110 || funct3 == 3'b111) illegal_instr = 1'b1;
             end
-            OP_I_E: begin   
-                alu_bypass = 1'b1;  // don't write to reg, so garbage ALU inputs are harmless here
+            OP_I_E: begin
                 imm_type = I;
                 stop = 1'b1;        // ecall and ebreak will stop the CPU for now
             end
