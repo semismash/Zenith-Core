@@ -1,0 +1,581 @@
+{
+ "_note": "cycle-exact goldens, written by tests/run_all.py --update-goldens (see tests/README.md)",
+ "cases": {
+  "alu_imm_0": {
+   "hash": "f52b2af8b21f",
+   "cycles": 407
+  },
+  "alu_imm_1": {
+   "hash": "07c5d807db1b",
+   "cycles": 415
+  },
+  "alu_imm_2": {
+   "hash": "e2af011768cc",
+   "cycles": 407
+  },
+  "alu_imm_3": {
+   "hash": "e20a61a68f7d",
+   "cycles": 407
+  },
+  "alu_imm_4": {
+   "hash": "a9c820318f98",
+   "cycles": 175
+  },
+  "alu_lui_auipc_0": {
+   "hash": "b336cee730f1",
+   "cycles": 58
+  },
+  "alu_regfile_addressing": {
+   "hash": "0d0f810c6347",
+   "cycles": 286
+  },
+  "alu_rr_0": {
+   "hash": "2e7be93f4fbc",
+   "cycles": 575
+  },
+  "alu_rr_1": {
+   "hash": "78a9f0ab1906",
+   "cycles": 575
+  },
+  "alu_rr_10": {
+   "hash": "5efa3c1a8a15",
+   "cycles": 51
+  },
+  "alu_rr_2": {
+   "hash": "b56ff23656f1",
+   "cycles": 574
+  },
+  "alu_rr_3": {
+   "hash": "4a90e45c4087",
+   "cycles": 575
+  },
+  "alu_rr_4": {
+   "hash": "c9dd9ca6d304",
+   "cycles": 574
+  },
+  "alu_rr_5": {
+   "hash": "59d70801d742",
+   "cycles": 574
+  },
+  "alu_rr_6": {
+   "hash": "2875e473e83d",
+   "cycles": 575
+  },
+  "alu_rr_7": {
+   "hash": "647912545a9d",
+   "cycles": 574
+  },
+  "alu_rr_8": {
+   "hash": "481237f6c14f",
+   "cycles": 575
+  },
+  "alu_rr_9": {
+   "hash": "adf85ebaaaa4",
+   "cycles": 575
+  },
+  "alu_shift_imm_0": {
+   "hash": "c151b0916ffe",
+   "cycles": 410
+  },
+  "alu_shift_imm_1": {
+   "hash": "a5404be25a76",
+   "cycles": 381
+  },
+  "branch_chains": {
+   "hash": "6cc28d72c999",
+   "cycles": 637
+  },
+  "branch_forward_distances": {
+   "hash": "4e5587f78f58",
+   "cycles": 55
+  },
+  "branch_long_range": {
+   "hash": "35edea2fbf76",
+   "cycles": 3028
+  },
+  "branch_loops": {
+   "hash": "0aaa0fa7ac42",
+   "cycles": 252
+  },
+  "branch_matrix_0": {
+   "hash": "323e9226609c",
+   "cycles": 943
+  },
+  "branch_matrix_1": {
+   "hash": "d30ed5da8cb7",
+   "cycles": 763
+  },
+  "fault_fetch_after_ram": {
+   "hash": "28a2f59da96e",
+   "cycles": 16
+  },
+  "fault_fetch_below_mmio": {
+   "hash": "2a50d8e24327",
+   "cycles": 17
+  },
+  "fault_fetch_far": {
+   "hash": "a6078a24fbd9",
+   "cycles": 16
+  },
+  "fault_fetch_jal_far": {
+   "hash": "71e2319893f6",
+   "cycles": 15
+  },
+  "fault_fetch_misaligned_jalr": {
+   "hash": "0e743a9fe6a3",
+   "cycles": 16
+  },
+  "fault_lb_unmapped": {
+   "hash": "44f32ad4614a",
+   "cycles": 18
+  },
+  "fault_lbu_one_past_ram": {
+   "hash": "7bc0f4095c01",
+   "cycles": 18
+  },
+  "fault_lh_misaligned_3": {
+   "hash": "1654ec969faf",
+   "cycles": 19
+  },
+  "fault_lhu_misaligned_3": {
+   "hash": "5c0279e625eb",
+   "cycles": 19
+  },
+  "fault_lw_misaligned_1": {
+   "hash": "a194fb9336fc",
+   "cycles": 19
+  },
+  "fault_lw_misaligned_2": {
+   "hash": "1482e71962a1",
+   "cycles": 19
+  },
+  "fault_lw_misaligned_3": {
+   "hash": "4593c13df87b",
+   "cycles": 19
+  },
+  "fault_lw_misaligned_into_x0": {
+   "hash": "1bf0f842b814",
+   "cycles": 19
+  },
+  "fault_lw_unmapped_after_ram": {
+   "hash": "fd6294c8d445",
+   "cycles": 18
+  },
+  "fault_lw_unmapped_below_mmio": {
+   "hash": "2fae5ebb7d66",
+   "cycles": 19
+  },
+  "fault_lw_unmapped_far": {
+   "hash": "84ead536b57f",
+   "cycles": 18
+  },
+  "fault_sb_rom": {
+   "hash": "d18d9390f443",
+   "cycles": 18
+  },
+  "fault_sb_unmapped": {
+   "hash": "bb671f2ea960",
+   "cycles": 19
+  },
+  "fault_sh_misaligned_3": {
+   "hash": "ca830bb0c4c1",
+   "cycles": 19
+  },
+  "fault_sh_rom": {
+   "hash": "304b669b7aa5",
+   "cycles": 18
+  },
+  "fault_sw_misaligned_1": {
+   "hash": "1eacc777e2fb",
+   "cycles": 19
+  },
+  "fault_sw_misaligned_2": {
+   "hash": "70d2d899d575",
+   "cycles": 19
+  },
+  "fault_sw_misaligned_3": {
+   "hash": "ee7bfa8edb7f",
+   "cycles": 19
+  },
+  "fault_sw_rom_last_word": {
+   "hash": "226ed30025b4",
+   "cycles": 19
+  },
+  "fault_sw_rom_mid": {
+   "hash": "5c38cd90843d",
+   "cycles": 18
+  },
+  "fault_sw_rom_start": {
+   "hash": "2e99b35886d9",
+   "cycles": 18
+  },
+  "fault_sw_unmapped_after_ram": {
+   "hash": "7e46a13e4bdf",
+   "cycles": 18
+  },
+  "fault_sw_unmapped_below_mmio": {
+   "hash": "4268cd2ca228",
+   "cycles": 19
+  },
+  "fault_sw_unmapped_far": {
+   "hash": "703a57809bcc",
+   "cycles": 18
+  },
+  "hazard_jalr_base": {
+   "hash": "366bc1a31411",
+   "cycles": 693
+  },
+  "hazard_matrix_0": {
+   "hash": "e5c8e5209104",
+   "cycles": 1501
+  },
+  "hazard_matrix_1": {
+   "hash": "d4a41f77f1de",
+   "cycles": 1505
+  },
+  "hazard_matrix_2": {
+   "hash": "c70cb1220fcf",
+   "cycles": 1495
+  },
+  "hazard_matrix_3": {
+   "hash": "dd262a75e205",
+   "cycles": 244
+  },
+  "hazard_waw_chains": {
+   "hash": "a7eabfbfdcf5",
+   "cycles": 467
+  },
+  "illegal_all_ones": {
+   "hash": "0aa3d42fb3c9",
+   "cycles": 13
+  },
+  "illegal_branch_f3_2": {
+   "hash": "ead5edf6f3ac",
+   "cycles": 13
+  },
+  "illegal_branch_f3_3": {
+   "hash": "cb2d763bd26a",
+   "cycles": 13
+  },
+  "illegal_fence_i": {
+   "hash": "c73bc36b57be",
+   "cycles": 13
+  },
+  "illegal_jalr_f3_1": {
+   "hash": "2214aa3230b6",
+   "cycles": 13
+  },
+  "illegal_load_f3_3": {
+   "hash": "a33b35aa8a7f",
+   "cycles": 13
+  },
+  "illegal_load_f3_6": {
+   "hash": "9511ba693f23",
+   "cycles": 13
+  },
+  "illegal_opcode_7f": {
+   "hash": "0469736a29a7",
+   "cycles": 13
+  },
+  "illegal_opcode_amo": {
+   "hash": "65fa61902733",
+   "cycles": 13
+  },
+  "illegal_opcode_custom0": {
+   "hash": "8b2343d9747d",
+   "cycles": 13
+  },
+  "illegal_opcode_fp": {
+   "hash": "93b7de961794",
+   "cycles": 13
+  },
+  "illegal_opcode_madd": {
+   "hash": "19e40c2b702b",
+   "cycles": 13
+  },
+  "illegal_r_funct7_bad_sub": {
+   "hash": "31bd7863660f",
+   "cycles": 13
+  },
+  "illegal_r_funct7_mul": {
+   "hash": "efbb56144e0a",
+   "cycles": 13
+  },
+  "illegal_slli_f7_20": {
+   "hash": "6891a99cca6f",
+   "cycles": 13
+  },
+  "illegal_sra_f7_on_add": {
+   "hash": "ddbdd9f72c8b",
+   "cycles": 13
+  },
+  "illegal_srli_f7_01": {
+   "hash": "4cb5728906ca",
+   "cycles": 13
+  },
+  "illegal_store_f3_3": {
+   "hash": "ac69d865c590",
+   "cycles": 13
+  },
+  "illegal_store_f3_4": {
+   "hash": "eb0cbee93cb9",
+   "cycles": 13
+  },
+  "illegal_zero_word": {
+   "hash": "a31db9349f20",
+   "cycles": 13
+  },
+  "jump_basics": {
+   "hash": "ec44b4109053",
+   "cycles": 146
+  },
+  "mem_back_to_back": {
+   "hash": "166fb3474a89",
+   "cycles": 67
+  },
+  "mem_extremes_and_boundaries": {
+   "hash": "939b4002feb8",
+   "cycles": 50
+  },
+  "mem_load_lanes": {
+   "hash": "71b2508f7edf",
+   "cycles": 476
+  },
+  "mem_rom_reads": {
+   "hash": "50cef43d25e3",
+   "cycles": 54
+  },
+  "mem_store_lanes": {
+   "hash": "e7d6c12a8942",
+   "cycles": 217
+  },
+  "precise_data_fault_before_illegal": {
+   "hash": "77bf65a4238a",
+   "cycles": 15
+  },
+  "precise_stop_before_illegal": {
+   "hash": "075e7c016b4d",
+   "cycles": 14
+  },
+  "precise_stop_younger_squashed": {
+   "hash": "5037a92d3c85",
+   "cycles": 13
+  },
+  "shadow_branch_illegal_bad": {
+   "hash": "8e40da85192c",
+   "cycles": 13
+  },
+  "shadow_branch_illegal_zero": {
+   "hash": "282c3edcc472",
+   "cycles": 13
+  },
+  "shadow_branch_load_unmapped": {
+   "hash": "5329f20d75b6",
+   "cycles": 13
+  },
+  "shadow_branch_misaligned_load": {
+   "hash": "171b45f9a3ce",
+   "cycles": 13
+  },
+  "shadow_branch_misaligned_store": {
+   "hash": "a5ca7807060e",
+   "cycles": 13
+  },
+  "shadow_branch_store_rom": {
+   "hash": "e4d503a411ff",
+   "cycles": 13
+  },
+  "shadow_fetch_runs_off_ram_end": {
+   "hash": "68a319522e1c",
+   "cycles": 25
+  },
+  "shadow_jal_illegal_bad": {
+   "hash": "2c71bbc07b54",
+   "cycles": 13
+  },
+  "shadow_jal_illegal_zero": {
+   "hash": "4b3eac92bcd7",
+   "cycles": 13
+  },
+  "shadow_jal_load_unmapped": {
+   "hash": "7afd38562f1f",
+   "cycles": 13
+  },
+  "shadow_jal_misaligned_load": {
+   "hash": "e9941a11e1d0",
+   "cycles": 13
+  },
+  "shadow_jal_misaligned_store": {
+   "hash": "9b0391b5fea2",
+   "cycles": 13
+  },
+  "shadow_jal_store_rom": {
+   "hash": "05470c87e594",
+   "cycles": 13
+  },
+  "shadow_jalr_illegal_bad": {
+   "hash": "a9801aecbebc",
+   "cycles": 14
+  },
+  "shadow_jalr_illegal_zero": {
+   "hash": "0f4481d8babd",
+   "cycles": 14
+  },
+  "shadow_jalr_load_unmapped": {
+   "hash": "2d5dbed02c61",
+   "cycles": 14
+  },
+  "shadow_jalr_misaligned_load": {
+   "hash": "a90230d819b8",
+   "cycles": 14
+  },
+  "shadow_jalr_misaligned_store": {
+   "hash": "cbc7682cd3d7",
+   "cycles": 14
+  },
+  "shadow_jalr_store_rom": {
+   "hash": "004fbbc19f8c",
+   "cycles": 14
+  },
+  "stop_ebreak_after_alu": {
+   "hash": "56be511e7956",
+   "cycles": 8
+  },
+  "stop_ebreak_after_load": {
+   "hash": "9fafe0c72ef5",
+   "cycles": 11
+  },
+  "stop_ebreak_after_store": {
+   "hash": "a4327e91ab8a",
+   "cycles": 11
+  },
+  "stop_ebreak_basic": {
+   "hash": "20051a9b1726",
+   "cycles": 14
+  },
+  "stop_ebreak_first_word": {
+   "hash": "46d2ea9f61b6",
+   "cycles": 6
+  },
+  "stop_ebreak_in_branch_shadow": {
+   "hash": "9f96901ab72f",
+   "cycles": 13
+  },
+  "stop_ebreak_in_jal_shadow": {
+   "hash": "407fecc2299d",
+   "cycles": 13
+  },
+  "stop_ebreak_in_jalr_shadow": {
+   "hash": "38eb5049406e",
+   "cycles": 14
+  },
+  "stop_ecall_after_alu": {
+   "hash": "6e3fd7d3f792",
+   "cycles": 8
+  },
+  "stop_ecall_after_load": {
+   "hash": "f4bb6327cf1f",
+   "cycles": 11
+  },
+  "stop_ecall_after_store": {
+   "hash": "b6ca89623a06",
+   "cycles": 11
+  },
+  "stop_ecall_basic": {
+   "hash": "d1c236d834cf",
+   "cycles": 14
+  },
+  "stop_ecall_first_word": {
+   "hash": "69abd2d7e3dc",
+   "cycles": 6
+  },
+  "stop_ecall_in_branch_shadow": {
+   "hash": "46c3defbc690",
+   "cycles": 13
+  },
+  "stop_ecall_in_jal_shadow": {
+   "hash": "6a1d9200b500",
+   "cycles": 13
+  },
+  "stop_ecall_in_jalr_shadow": {
+   "hash": "5f83bbbb6955",
+   "cycles": 14
+  },
+  "stress_bubble_sort": {
+   "hash": "427494031006",
+   "cycles": 5686,
+   "tele_instr": 3586,
+   "tele_stall": 496,
+   "tele_luse": 496,
+   "tele_flush": 1594
+  },
+  "stress_collatz": {
+   "hash": "bda00eaa685c",
+   "cycles": 8960,
+   "tele_instr": 5956,
+   "tele_stall": 0,
+   "tele_luse": 0,
+   "tele_flush": 2994
+  },
+  "stress_crc32": {
+   "hash": "f59b7065f002",
+   "cycles": 4864,
+   "tele_instr": 3258,
+   "tele_stall": 64,
+   "tele_luse": 64,
+   "tele_flush": 1532
+  },
+  "stress_fib_iter": {
+   "hash": "3cbdef00be17",
+   "cycles": 445,
+   "tele_instr": 341,
+   "tele_stall": 0,
+   "tele_luse": 0,
+   "tele_flush": 94
+  },
+  "stress_fib_recursive": {
+   "hash": "96c3e9d845b7",
+   "cycles": 7216,
+   "tele_instr": 4416,
+   "tele_stall": 464,
+   "tele_luse": 464,
+   "tele_flush": 2326
+  },
+  "stress_gcd": {
+   "hash": "49fff51e9f1e",
+   "cycles": 17140,
+   "tele_instr": 8726,
+   "tele_stall": 0,
+   "tele_luse": 0,
+   "tele_flush": 8404
+  },
+  "stress_matmul_4x4": {
+   "hash": "5c9ba466966b",
+   "cycles": 3439,
+   "tele_instr": 2455,
+   "tele_stall": 0,
+   "tele_luse": 0,
+   "tele_flush": 974
+  },
+  "stress_memcpy_checksum": {
+   "hash": "fc6304ef3592",
+   "cycles": 4928,
+   "tele_instr": 3304,
+   "tele_stall": 456,
+   "tele_luse": 456,
+   "tele_flush": 1158
+  },
+  "stress_sieve": {
+   "hash": "23b7f7e65c3d",
+   "cycles": 10004,
+   "tele_instr": 6196,
+   "tele_stall": 508,
+   "tele_luse": 508,
+   "tele_flush": 3290
+  },
+  "x0_never_written": {
+   "hash": "1e568e7c2d70",
+   "cycles": 755
+  }
+ }
+}
