@@ -41,6 +41,9 @@ jobs:
           path: ~/verilator
           key: verilator-${{ env.VERILATOR_VERSION }}-ubuntu-24.04-v1
 
+      - name: Install ccache (the cached Verilator build calls it)
+        run: sudo apt-get install -y ccache
+
       - name: Install Verilator build dependencies
         if: steps.verilator-cache.outputs.cache-hit != 'true'
         run: |
