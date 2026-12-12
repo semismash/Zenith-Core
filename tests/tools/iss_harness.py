@@ -19,7 +19,7 @@ def main():
             k, _, v = a[1:].partition("=")
             args[k] = v
     words = R.read_hex(args["ROM_HEX"])
-    iss = R.Iss(words)
+    iss = R.Iss(words, mmio_sink=True)
     status = iss.run(int(args.get("MAX_CYCLES", "1000000")))
     base = int(args.get("DUMP_BASE", "0x2000"), 0)
     n = int(args.get("DUMP_WORDS", "64"))
@@ -28,7 +28,9 @@ def main():
         regs[5] ^= 1
     text = R.format_result("stop" if status == "stop" else "halt", regs,
                            [iss.ram_word(base + 4 * i) for i in range(n)], base,
-                           {"led": "0x1" if status == "stop" else "0x8", "cycles": iss.retired})
+                           {"led": f"{iss.led():#x}", "cycles": iss.retired,
+                                                    "tele_instr": iss.retired, "tele_stall": 0, "tele_luse": 0,
+                                                    "tele_flush": 0})
     with open(args["RESULT"], "w") as f:
         f.write(text)
     return 0 if status == "stop" else 1

@@ -126,15 +126,28 @@ def li32(rd, val):
 
 # --------------------------------------------------------------------------------------------------- ISS
 class Fault(Exception):
-    pass
+    """kind: 'fetch' | 'data' | 'illegal' (matches LED bits 1, 2, 3 of top.sv)."""
+
+    def __init__(self, msg, kind="illegal"):
+        super().__init__(msg)
+        self.kind = kind
+
+
+LED_STOP, LED_FETCH, LED_DATA, LED_ILLEGAL = 0x1, 0x2, 0x4, 0x8
+MMIO_BASE, MMIO_SIZE = 0x8000_0000, 0x4000
 
 
 class Iss:
     """Executes a program image placed at address 0 (ROM). Run with run()."""
 
-    def __init__(self, words):
+    def __init__(self, words, mmio_sink=False):
+        """mmio_sink: treat the first 16 KiB of the MMIO region as plain scratch memory (for programs that only
+        poke the telemetry enable register; real MMIO behaviour is not modelled)."""
         if len(words) * 4 > ROM_SIZE:
             raise ValueError("program larger than ROM")
+        self.mmio_sink = mmio_sink
+        self.mmio = bytearray(MMIO_SIZE)
+        self.fault_kind = None
         self.rom = bytearray(ROM_SIZE)
         for i, w in enumerate(words):
             self.rom[4 * i:4 * i + 4] = (w & M32).to_bytes(4, "little")
@@ -147,14 +160,16 @@ class Iss:
     # -- memory
     def _region(self, addr, size, write):
         if addr & (size - 1) and size > 1:
-            raise Fault(f"misaligned {size}-byte access at {addr:#010x}")
+            raise Fault(f"misaligned {size}-byte access at {addr:#010x}", "data")
+        if self.mmio_sink and MMIO_BASE <= addr and addr + size <= MMIO_BASE + MMIO_SIZE:
+            return self.mmio, addr - MMIO_BASE
         if ROM_BASE <= addr and addr + size <= ROM_BASE + ROM_SIZE:
             if write:
-                raise Fault(f"store to ROM at {addr:#010x}")
+                raise Fault(f"store to ROM at {addr:#010x}", "data")
             return self.rom, addr - ROM_BASE
         if RAM_BASE <= addr and addr + size <= RAM_BASE + RAM_SIZE:
             return self.ram, addr - RAM_BASE
-        raise Fault(f"unmapped address {addr:#010x}")
+        raise Fault(f"unmapped address {addr:#010x}", "data")
 
     def _read(self, addr, size):
         mem, off = self._region(addr, size, False)
@@ -175,11 +190,11 @@ class Iss:
     def step(self):
         pc = self.pc
         if pc & 3:
-            raise Fault(f"misaligned fetch at {pc:#010x}")
+            raise Fault(f"misaligned fetch at {pc:#010x}", "fetch")
         try:
             instr = self._read(pc, 4)
         except Fault:
-            raise Fault(f"fetch fault at {pc:#010x}")
+            raise Fault(f"fetch fault at {pc:#010x}", "fetch")
         op = instr & 0x7F
         rd, f3 = (instr >> 7) & 0x1F, (instr >> 12) & 7
         rs1, rs2, f7 = (instr >> 15) & 0x1F, (instr >> 20) & 0x1F, instr >> 25
@@ -280,7 +295,14 @@ class Iss:
                 self.step()
         except Fault as e:
             self.status = f"fault: {e}"
+            self.fault_kind = e.kind
         return self.status
+
+    def led(self):
+        """LED value the RTL shows at the end of the run (0 while running / timed out)."""
+        if self.status == "stop":
+            return LED_STOP
+        return {"fetch": LED_FETCH, "data": LED_DATA, "illegal": LED_ILLEGAL}.get(self.fault_kind, 0)
 
 
 # ----------------------------------------------------------------------------- result-file format (shared)

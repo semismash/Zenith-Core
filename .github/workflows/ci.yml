@@ -1,0 +1,81 @@
+name: CI
+
+# Runs the Zenith Core test suites (tests/run_all.py) with a Verilator built from source at a pinned version, so a
+# result here can never differ from a local one because of a different Verilator. The build is cached; it only
+# happens again when VERILATOR_VERSION below (or the cache key suffix) changes.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "17 21 * * *"          # nightly, 21:17 UTC: long random run
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of random seeds"
+        default: "50"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERILATOR_VERSION: v5.048        # keep in sync with the version you test with locally (verilator --version)
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04          # pinned image, not ubuntu-latest, so the toolchain does not shift under us
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore Verilator
+        id: verilator-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/verilator
+          key: verilator-${{ env.VERILATOR_VERSION }}-ubuntu-24.04-v1
+
+      - name: Install Verilator build dependencies
+        if: steps.verilator-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git help2man perl python3 make autoconf g++ flex bison ccache \
+            libgoogle-perftools-dev numactl perl-doc libfl2 libfl-dev zlib1g zlib1g-dev
+
+      - name: Build Verilator ${{ env.VERILATOR_VERSION }} from source
+        if: steps.verilator-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$VERILATOR_VERSION" https://github.com/verilator/verilator /tmp/verilator-src
+          cd /tmp/verilator-src
+          autoconf
+          ./configure --prefix="$HOME/verilator"
+          make -j"$(nproc)"
+          make install
+
+      - name: Put Verilator on PATH and check the version
+        run: |
+          echo "$HOME/verilator/bin" >> "$GITHUB_PATH"
+          "$HOME/verilator/bin/verilator" --version
+          "$HOME/verilator/bin/verilator" --version | grep -q "${VERILATOR_VERSION#v}"
+
+      - name: Test suites (unit, lint, directed, stress, golden, random)
+        env:
+          SEEDS: ${{ github.event_name == 'schedule' && '1000' || github.event.inputs.seeds || '50' }}
+        run: python3 tests/run_all.py --jobs 4 --seeds "$SEEDS"
+
+      - name: Keep the artifacts of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: |
+            build/test/**/*.txt
+            build/test/**/*.hex
+            build/test/*.log
+          retention-days: 7
