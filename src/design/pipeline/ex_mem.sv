@@ -27,37 +27,36 @@ module ex_mem ( // 77 bits
     output logic o_is_stop        // replaces o_valid_instr
 );
 
+    // control bits: reset and cleared, so a bubble never does anything
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin   // async reset split from the synchronous clear (was `!rst_n || clear`, a sim/synthesis mismatch)
-            o_rs2_val       <= '0;
-            o_rd_addr       <= '0;
-            o_result        <= '0;
             o_mem_read      <= '0;
             o_mem_write     <= '0;
-            o_funct3        <= '0;
             o_reg_write     <= '0;
             o_mem_to_reg    <= '0;
             o_is_stop       <= '0;
-        end else if (clear) begin   // synchronous clear, now its own branch
-            o_rs2_val       <= '0;
-            o_rd_addr       <= '0;
-            o_result        <= '0;
+        end else if (clear) begin   // synchronous clear, tied to 0 in rv32i_core for now (kept for the trap flush)
             o_mem_read      <= '0;
             o_mem_write     <= '0;
-            o_funct3        <= '0;
             o_reg_write     <= '0;
             o_mem_to_reg    <= '0;
             o_is_stop       <= '0;
         end else if (!stall) begin  // do normal logic if NOT a stall
-            o_rs2_val       <= i_rs2_val;
-            o_rd_addr       <= i_rd_addr;
-            o_result        <= i_result;
             o_mem_read      <= i_mem_read;
             o_mem_write     <= i_mem_write;
-            o_funct3        <= i_funct3;
             o_reg_write     <= i_reg_write;
             o_mem_to_reg    <= i_mem_to_reg;
             o_is_stop       <= i_is_stop;   // replaces o_valid_instr
+        end
+    end
+
+    // data bits: no reset and no clear (only looked at when reg_write / mem_read / mem_write says the instruction is real)
+    always_ff @(posedge clk) begin
+        if (!stall) begin
+            o_rs2_val      <= i_rs2_val;
+            o_rd_addr      <= i_rd_addr;
+            o_result       <= i_result;
+            o_funct3       <= i_funct3;
         end
     end
 

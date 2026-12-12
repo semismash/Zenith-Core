@@ -23,31 +23,30 @@ module mem_wb ( // 45 bits
     output logic o_is_stop
 );
 
+    // control bits: reset and cleared, so a bubble never does anything
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            o_rd_addr       <= '0;
-            o_result        <= '0;
             o_reg_write     <= '0;
             o_mem_to_reg    <= '0;  
-            o_funct3        <= '0;  
-            o_addr_lo       <= '0;  
             o_is_stop       <= '0;
-        end else if (clear) begin   // synchronous clear (bubble while MEM waits), now its own branch
-            o_rd_addr       <= '0;  
-            o_result        <= '0;  
+        end else if (clear) begin   // synchronous clear, tied to 0 in rv32i_core for now (kept for the trap flush)
             o_reg_write     <= '0;  
             o_mem_to_reg    <= '0;  
-            o_funct3        <= '0;  
-            o_addr_lo       <= '0;  
             o_is_stop       <= '0;  
         end else if (!stall) begin  // do normal logic if NOT a stall
-            o_rd_addr       <= i_rd_addr;
-            o_result        <= i_result;
             o_reg_write     <= i_reg_write;
             o_mem_to_reg    <= i_mem_to_reg;    
-            o_funct3        <= i_funct3;        
-            o_addr_lo       <= i_addr_lo;       
             o_is_stop       <= i_is_stop;
+        end
+    end
+
+    // data bits: no reset and no clear (only looked at when reg_write / mem_to_reg says the instruction is real)
+    always_ff @(posedge clk) begin
+        if (!stall) begin
+            o_rd_addr      <= i_rd_addr;
+            o_result       <= i_result;
+            o_funct3       <= i_funct3;
+            o_addr_lo      <= i_addr_lo;
         end
     end
 

@@ -59,24 +59,13 @@ module id_ex (  // 162 bits
     output logic o_if_fault
 );
 
+    // control bits: reset and cleared, so a bubble never does anything
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin   // async reset split from the synchronous clear
             o_use_rs1     <= '0;    // a bubble reads nothing
             o_use_rs2     <= '0;
-            o_pc           <= '0;
-            o_rs1_addr     <= '0;
-            o_rs2_addr     <= '0;
-            o_rd_addr      <= '0;
-            o_rs1_data     <= '0;
-            o_rs2_data     <= '0;
-            o_imm_val      <= '0;
-            o_alu_in1_ropc <= '0;
-            o_alu_in2_roi  <= 1'b1;    // NOP takes ALU in2 from imm, same as the decoder's output for addi
-            o_alu_op       <= ADD;    // add by default
             o_mem_read     <= '0;
             o_mem_write    <= '0;
-            o_funct3       <= '0;
-            o_pc_in1_sel   <= '0;
             o_is_branch    <= '0;
             o_is_jal       <= '0;
             o_is_jalr      <= '0;
@@ -89,20 +78,8 @@ module id_ex (  // 162 bits
         end else if (clear) begin   // synchronous clear (flush / load-use bubble / stop squash), now its own branch
             o_use_rs1     <= '0;    // a bubble reads nothing
             o_use_rs2     <= '0;
-            o_pc           <= '0;     
-            o_rs1_addr     <= '0;     
-            o_rs2_addr     <= '0;     
-            o_rd_addr      <= '0;     
-            o_rs1_data     <= '0;     
-            o_rs2_data     <= '0;     
-            o_imm_val      <= '0;     
-            o_alu_in1_ropc <= '0;     
-            o_alu_in2_roi  <= 1'b1;   
-            o_alu_op       <= ADD;       
             o_mem_read     <= '0;     
             o_mem_write    <= '0;     
-            o_funct3       <= '0;     
-            o_pc_in1_sel   <= '0;     
             o_is_branch    <= '0;     
             o_is_jal       <= '0;     
             o_is_jalr      <= '0;     
@@ -115,6 +92,23 @@ module id_ex (  // 162 bits
         end else if (!stall) begin  // do normal logic if NOT a stall
             o_use_rs1      <= i_use_rs1;
             o_use_rs2      <= i_use_rs2;
+            o_mem_read     <= i_mem_read;
+            o_mem_write    <= i_mem_write;
+            o_is_branch    <= i_is_branch;
+            o_is_jal       <= i_is_jal;
+            o_is_jalr      <= i_is_jalr;
+            o_reg_write    <= i_reg_write;
+            o_imm_to_reg   <= i_imm_to_reg;
+            o_mem_to_reg   <= i_mem_to_reg;
+            o_is_stop      <= i_is_stop;
+            o_illegal      <= i_illegal;
+            o_if_fault     <= i_if_fault;
+        end
+    end
+
+    // data bits: no reset and no clear (they are only looked at when a control bit above says the instruction is real)
+    always_ff @(posedge clk) begin
+        if (!stall) begin
             o_pc           <= i_pc;
             o_rs1_addr     <= i_rs1_addr;
             o_rs2_addr     <= i_rs2_addr;
@@ -125,19 +119,8 @@ module id_ex (  // 162 bits
             o_alu_in1_ropc <= i_alu_in1_ropc;
             o_alu_in2_roi  <= i_alu_in2_roi;
             o_alu_op       <= i_alu_op;
-            o_mem_read     <= i_mem_read;
-            o_mem_write    <= i_mem_write;
             o_funct3       <= i_funct3;
             o_pc_in1_sel   <= i_pc_in1_sel;
-            o_is_branch    <= i_is_branch;
-            o_is_jal       <= i_is_jal;
-            o_is_jalr      <= i_is_jalr;
-            o_reg_write    <= i_reg_write;
-            o_imm_to_reg   <= i_imm_to_reg;
-            o_mem_to_reg   <= i_mem_to_reg;
-            o_is_stop      <= i_is_stop;
-            o_illegal      <= i_illegal;
-            o_if_fault     <= i_if_fault;
         end
     end
 
