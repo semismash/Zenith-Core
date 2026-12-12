@@ -8,6 +8,8 @@ module alu #(
 
     input logic imm_to_reg,     // imm value directly is ALU output
 
+    // NEW: register operands arrive already forwarded (the forwarding muxes live in rv32i_core now,
+    // shared with the JALR target and store-data paths)
     input Word r_data1,
     input Word r_data2,
 
@@ -16,15 +18,6 @@ module alu #(
 
     input Word imm,
     input logic use_imm,    // switch between r_data2 (0) or imm (1) for data2
-
-    // for forwarding
-    input logic fwd_alu_in1_ex_mem,
-    input logic fwd_alu_in2_ex_mem,
-    input logic fwd_alu_in1_mem_wb,
-    input logic fwd_alu_in2_mem_wb,
-    // forwarded data
-    input Word ex_mem_rd_data,
-    input Word mem_wb_rd_data,
 
     output Word alu_out,
     output logic out_zero
@@ -41,16 +34,9 @@ module alu #(
         if (imm_to_reg) begin
             alu_out = imm;
         end else begin
-            // forward takes priority over normal source, independent of data2
-            if (use_pc == 1'b1) data1 = pc;                         // PC select must win over forwarding (forwarding only replaces the register operand)
-            else if (fwd_alu_in1_ex_mem) data1 = ex_mem_rd_data;    // prioritize EX/MEM over MEM/WB
-            else if (fwd_alu_in1_mem_wb) data1 = mem_wb_rd_data;
-            else data1 = r_data1;                                   //  plain register operand is now the last fallback
-            // forward takes priority over normal source, independent of data1, for register operand
-            if (use_imm == 1'b1) data2 = imm;                       // imm select must win over forwarding
-            else if (fwd_alu_in2_ex_mem) data2 = ex_mem_rd_data;        // prioritize EX/MEM over MEM/WB
-            else if (fwd_alu_in2_mem_wb) data2 = mem_wb_rd_data;
-            else data2 = r_data2;                                   // plain register operand is now the last fallback
+            // r_data1/r_data2 are already forwarded; the PC / imm select just overrides them
+            data1 = use_pc  ? pc  : r_data1;
+            data2 = use_imm ? imm : r_data2;
             case (alu_op)
                 ADD: alu_out = data1 + data2;
                 SUB: alu_out = data1 - data2;

@@ -75,7 +75,7 @@ module rv32i_core (
     logic stop_in_flight;       // ECALL / EBREAK in EX, MEM or WB
     logic freeze;               // sticky STOP or HALT
     logic id_kill;              // ID instruction is illegal or faulted, its control signals are forced to a bubble
-    Word  fwd_jalr_rs1;         // forwarded rs1 for the JALR target (pc.sv)
+    Word  fwd_rs1;              // NEW: forwarded rs1, shared by the ALU and the JALR target (pc.sv)
     Word  pc_target;            // redirect target from pc.sv
     Word  wb_rd_data;           // value written back (load extracted in WB), also the MEM/WB forwarding source
     logic load_fault;           // WB load returned an error, its register write is dropped
@@ -176,7 +176,7 @@ module rv32i_core (
     RegAddr id_ex_rd_addr;
     Word id_ex_rs1_data;
     Word id_ex_rs2_data;
-    Word fwd_store_data;  // rs2, forwarded, for store-data path (bypasses the ALU entirely so needs its own mux)
+    Word fwd_rs2;         // NEW: forwarded rs2, shared by the ALU and the store-data path
     Word id_ex_imm_val;
     logic id_ex_alu_in1_ropc;
     logic id_ex_alu_in2_roi;    // reconsider this, replace with branch taken condition later on
@@ -281,7 +281,9 @@ module rv32i_core (
     end                                                                                 
     assign stop_in_flight   = id_ex_stop | ex_mem_stop | mem_wb_stop;                  
     assign id_kill          = illegal_instr_fault | if_id_fault;                       
-    assign fwd_jalr_rs1     = fwd_alu_in1_ex_mem ? ex_mem_result : fwd_alu_in1_mem_wb ? wb_rd_data : id_ex_rs1_data;
+    // NEW: one forwarding mux per operand (EX/MEM wins over MEM/WB, then the register-file value)
+    assign fwd_rs1          = fwd_alu_in1_ex_mem ? ex_mem_result : fwd_alu_in1_mem_wb ? wb_rd_data : id_ex_rs1_data;
+    assign fwd_rs2          = fwd_alu_in2_ex_mem ? ex_mem_result : fwd_alu_in2_mem_wb ? wb_rd_data : id_ex_rs2_data;  // MEM/WB source is the write-back value
 
     reg_file u_reg_file(
         // clk and reset
@@ -303,7 +305,7 @@ module rv32i_core (
         // from decoder
         .pcinc_in1_pcor (id_ex_pc_in1_sel),
         // from reg and imm gen, based on decoder signal
-        .rs1_in         (fwd_jalr_rs1),
+        .rs1_in         (fwd_rs1),
         .pc_in          (id_ex_pc),
         .imm_in         (id_ex_imm_val),
         // out
@@ -461,22 +463,14 @@ module rv32i_core (
         .alu_op             (id_ex_alu_op),
         .imm_to_reg         (id_ex_imm_to_reg),
         // from REG FILE
-        .r_data1            (id_ex_rs1_data),
-        .r_data2            (id_ex_rs2_data),
+        .r_data1            (fwd_rs1),          // NEW: already forwarded
+        .r_data2            (fwd_rs2),
         // from PC & ID
         .pc                 (id_ex_pc),
         .use_pc             (id_ex_alu_in1_ropc),
         // from IMM & ID
         .imm                (id_ex_imm_val),
         .use_imm            (id_ex_alu_in2_roi),  
-        // for forwarding
-        .fwd_alu_in1_ex_mem (fwd_alu_in1_ex_mem),
-        .fwd_alu_in2_ex_mem (fwd_alu_in2_ex_mem),
-        .fwd_alu_in1_mem_wb (fwd_alu_in1_mem_wb),
-        .fwd_alu_in2_mem_wb (fwd_alu_in2_mem_wb),
-        // forwarded data
-        .ex_mem_rd_data     (ex_mem_result),
-        .mem_wb_rd_data     (wb_rd_data),           // write-back value (load extracted in WB)
         // OUT
         .alu_out            (alu_out),
         .out_zero           (alu_zero)
@@ -493,8 +487,7 @@ module rv32i_core (
         .branch_taken   (branch_taken)
     );
 
-    // forwards data for storing too as rs2 never actually went through ALU, js pass into EX/MEM directly here
-    assign fwd_store_data = fwd_alu_in2_ex_mem ? ex_mem_result : fwd_alu_in2_mem_wb ? wb_rd_data : id_ex_rs2_data;  // MEM/WB source is the write-back value now
+    // store data is rs2 forwarded (fwd_rs2); it never goes through the ALU, it passes into EX/MEM directly
 
     ex_mem u_ex_mem (
         // clk and reset
@@ -503,7 +496,7 @@ module rv32i_core (
         .stall          (!hz_ex_mem_enable),
         .clear          (1'b0),
         // input
-        .i_rs2_val      (fwd_store_data),
+        .i_rs2_val      (fwd_rs2),
         .i_rd_addr      (id_ex_rd_addr),
         .i_result       (ex_result),
         .i_mem_read     (id_ex_mem_read),
