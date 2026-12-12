@@ -44,6 +44,7 @@
 #   make fpga-program FPGA_NAME=hw_hello
 #
 #   make lint                     Verilator lint of the RTL with all warnings (latches, width mismatches, loops) -> build/lint.log
+#   make regress                  Build the test harness and run all test suites (ARGS="--suite random --seeds 200") -> tests/README.md
 #
 #   make clean                    delete build/        make clean-programs   delete only the assembled programs
 #   make help
@@ -97,7 +98,7 @@ VERILOG_SRCS = $(PKG_SRCS) $(filter-out $(PKG_SRCS),$(sort $(shell find $(DESIGN
 
 .PHONY: all help asm rom-asm prog-build cprog runtime-selftest compile run sim bios bios-sim bios-build \
         bridge-compile bridge-run bridge-sim bridge-selftest \
-        cli cli-codegen cli-run cli-clean fpga fpga-program bios-debug lint clean clean-programs
+        cli cli-codegen cli-run cli-clean fpga fpga-program bios-debug lint clean clean-programs regress
 
 all: compile
 
@@ -477,3 +478,11 @@ clean:
 clean-programs:
 	@echo "[MAKE] Deleting assembled programs..."
 	rm -rf $(PROG_OUT) $(TMP_DIR)
+
+# ==================================================================================================
+# Tests (see tests/README.md)
+#   regress builds the Verilator test harness and runs every suite; ARGS passes options to the runner,
+#   e.g.  make regress ARGS="--suite random --seeds 200"
+# ==================================================================================================
+regress:
+	python3 tests/run_all.py $(ARGS)

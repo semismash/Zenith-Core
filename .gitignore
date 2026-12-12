@@ -80,3 +80,6 @@ tmp/
 .vscode/
 build/
 .obsidian/
+
+# Python
+__pycache__/
