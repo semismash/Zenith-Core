@@ -46,12 +46,12 @@ Components - (S - Shell Thread; W - Writer Thread; R - Reader Thread)
 Profiles - (selected with `switch <sim | fpga>`)
 A profile bundles everything that differs between the simulation (always TCP, to the Verilator bridge) and the FPGA (always serial). `config` edits the values of the active profile, they are kept per profile.
 Setting                    | sim                                                     | fpga
-Transport                  | TCP, host:port (set with `net`)                         | Serial, port from `scan`/`config`, 9600 8N1, no flow control
+Transport                  | TCP, host:port (set with `net`)                         | Serial, port from `scan`/`config`, 125000 8N1, no flow control
 Time base                  | simulated time (wall-clock timers scaled by sim_time_scale, default 1.0) | real wall-clock time
 Byte pacing                | the bridge paces RX in simulated cycles; CLI sends chunks <= 4 bytes, TCP_NODELAY, small send buffer | the UART hardware paces; chunks <= 4 bytes, TX flushed on error
 Cooldown floor             | 0.5 s (wall-clock) AND the BIOS ready signal           | 0.5 s AND the BIOS ready signal
 Ready signal cap           | max(2 s, 4x floor), scaled by sim_time_scale            | max(2 s, 4x floor)
-Fallback timer             | 10 byte-times in simulated time (scaled)                | 10 byte-times (~10 ms @ 9600)
+Fallback timer             | 10 byte-times in simulated time (scaled)                | 10 byte-times (~0.8 ms @ 125000)
 Response / idle timeouts   | scaled by sim_time_scale, generous                      | real (BIOS-side timeouts: 6.7 s mid-command, 15 s ACK window)
 Assumed BIOS build         | short-timeout build (real timeouts are hours of wall-clock in sim) | normal build
 Extra commands             | net, reset (via the bridge side channel, TBD)           | scan

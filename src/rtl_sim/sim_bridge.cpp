@@ -13,7 +13,7 @@
 //   +ROM_HEX=<file>     program for the ROM, one 32-bit hex word per line (default: bios.hex)
 //   +DATA_PORT=<n>      default 5555
 //   +RESET_PORT=<n>     default 5556
-//   +BAUD=<n>           UART baud rate, must match UART_BAUD_RATE in uart.sv (default 9600)
+//   +BAUD=<n>           UART baud rate, must match UART_BAUD_RATE in uart.sv (default 125000)
 //   +POLL=<n>           cycles between socket polls (default 256)
 //   +NOWAIT             do not hold the core in reset until the first CLI connects
 //   +THROTTLE_US=<n>    spin n microseconds after every socket poll, i.e. deliberately slow the sim down (to reproduce
@@ -41,7 +41,7 @@
 
 // --- must match the RTL (rv32i.sv / uart.sv / baud_tick.sv) ---------------------------------------
 constexpr unsigned CPU_CLOCK_HZ    = 10000000;   // rv32i::CPU_CLOCK_FREQ
-constexpr unsigned UART_BAUD_DEF   = 9600;       // uart::UART_BAUD_RATE
+constexpr unsigned UART_BAUD_DEF   = 125000;     // uart::UART_BAUD_RATE
 constexpr unsigned UART_SAMPLING   = 16;         // uart::UART_SAMPLING_RATE
 constexpr size_t   RAM_WORDS       = 131072 / 4; // rv32i::RAM_SIZE_BYTES / 4
 constexpr unsigned RESET_CYCLES    = 4;          // rst_n held low for this many clocks

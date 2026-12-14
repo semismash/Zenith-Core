@@ -14,7 +14,7 @@
 
 #include "../headers/error.hpp"
 
-// serial transport, used by the fpga profile (Arty A7 FTDI bridge, 9600 8N1, no flow control)
+// serial transport, used by the fpga profile (Arty A7 FTDI bridge, 125000 8N1, no flow control)
 
 namespace interface_mod {
 

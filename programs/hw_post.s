@@ -6,7 +6,7 @@
 #   make rom-asm PROG=hw_post
 #   make fpga FPGA_ROM=build/programs/hw_post.rom.hex FPGA_NAME=hw_post
 #   make fpga-program FPGA_NAME=hw_post
-# then read COM5 at 9600 8N1 (the board runs it right after programming, RESET restarts it).
+# then read COM5 at 125000 8N1 (the board runs it right after programming, RESET restarts it).
         .text
         .global _start
 

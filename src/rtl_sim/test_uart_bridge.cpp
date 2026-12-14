@@ -214,8 +214,8 @@ static void suite(int clk, int baud, int samp, uint16_t base_port) {
 }
 
 int main() {
-    suite(10000000, 9600, 16, 25555);     // the real configuration (bit = 1040 cycles)
-    suite(10000000, 115200, 16, 25565);   // much tighter timing (bit = 80 cycles)
+    suite(10000000, 9600, 16, 25555);     // the previous configuration (bit = 1040 cycles)
+    suite(10000000, 125000, 16, 25565);   // the real configuration (bit = 80 cycles)
     std::printf("\n%d checks, %d failed\n", g_checks, g_fail);
     std::printf(g_fail ? "RESULT: FAIL\n" : "RESULT: PASS\n");
     return g_fail ? 1 : 0;

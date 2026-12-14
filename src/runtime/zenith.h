@@ -56,7 +56,7 @@
  *     (*byte untouched). `timeout` counts approximate CPU cycles of polling (one failed poll is Z_POLL_CYCLES, see
  *     uart.S): 0 selects Z_UART_DEFAULT_TIMEOUT, Z_UART_FOREVER never times out.
  *     The UART has no receive FIFO: a second byte that arrives before the first was read overwrites it, so a
- *     program has to call this at least once per byte time (about 10400 cycles at 9600 baud).
+ *     program has to call this at least once per byte time (about 800 cycles at 125000 baud).
  *
  * void z_uart_tx(uint8_t byte)
  *     Waits until the transmitter is idle, then hands `byte` to it and returns. The byte may still be on the wire
