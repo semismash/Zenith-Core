@@ -2,7 +2,7 @@
 ## NEW: pins taken from the board files (part0_pins.xml / board.xml), all banks are 3.3 V (LVCMOS33)
 
 ## ---------------------------------------------------------------------------------------------
-## Clock: 100 MHz oscillator. The MMCM in top.sv makes the 10 MHz core clock, Vivado derives
+## Clock: 100 MHz oscillator. The MMCM in top.sv makes the 50 MHz core clock, Vivado derives
 ## that generated clock automatically from this constraint
 ## ---------------------------------------------------------------------------------------------
 set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports { clk }]

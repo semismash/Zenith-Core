@@ -1,12 +1,13 @@
 # BIOS specific constant declarations
-.equ CPU_CLOCK_HZ,      10000000                    # core clock, the timeouts and the H3 cooldown are derived from it (same value as dd_clk)
+.equ CPU_CLOCK_HZ,      50000000                    # NEW: was 10000000. core clock, the timeouts and the H3 cooldown are derived from it (same value as dd_clk)
 .equ UART_BAUD_RATE,    125000                      # UART baud rate, used to size the cooldown window in byte-times (same value as dd_baud)
 .equ UART_POLL_CYCLES,  10                          # PLACEHOLDER (review later): clock cycles one pass of the uart_rx wait loop takes; measure in sim and adjust
 .ifndef TIMEOUT_DIV
 .equ TIMEOUT_DIV, 1                                 # 1 = real timeouts (FPGA)
 .endif
-.equ DEFAULT_TIMEOUT_CYCLE,     (0x4000000 / (UART_POLL_CYCLES * TIMEOUT_DIV))
-.equ CONNECTION_TIMEOUT_CYCLES, (0x8F00000 / (UART_POLL_CYCLES * TIMEOUT_DIV))
+.equ CLOCK_SCALE,               (CPU_CLOCK_HZ / 10000000)                                       # NEW: the two timeouts below were sized at 10 MHz, this keeps their wall-clock time at any clock
+.equ DEFAULT_TIMEOUT_CYCLE,     ((0x4000000 * CLOCK_SCALE) / (UART_POLL_CYCLES * TIMEOUT_DIV))   # NEW: x CLOCK_SCALE (~6.7 s)
+.equ CONNECTION_TIMEOUT_CYCLES, ((0x8F00000 * CLOCK_SCALE) / (UART_POLL_CYCLES * TIMEOUT_DIV))   # NEW: x CLOCK_SCALE (~15 s)
 .equ UART_STATUS,       0x80000000                  # 0x8000_0000
 .equ UART_RXD_OFFSET,   0x4                         # 0x8000_0004
 .equ UART_TXD_OFFSET,   0x8                         # 0x8000_0008
@@ -154,13 +155,13 @@ dd_arch:    # device arch
 dd_regc:    # GPR count
     .word   32
 dd_clk:     # configured clock speed
-    .word   10000000    # MHz
+    .word   50000000    # Hz (same value as CPU_CLOCK_HZ)
 dd_baud:    # configured UART baud tick rate
     .word   125000      # baud
 
 # Other
 connection_timeout:
-    .word   0x8F00000   # ~150 million cycles (~15 seconds delayed @ 10MHz)
+    .word   0x2CB00000  # ~750 million cycles (~15 seconds @ 50 MHz) = 0x8F00000 x CLOCK_SCALE
 
 .section .text
 

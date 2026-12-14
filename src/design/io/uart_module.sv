@@ -1,5 +1,5 @@
 module uart_module #(
-    parameter CLK_FREQ = 10_000_000,
+    parameter CLK_FREQ = 50_000_000,   // NEW: was 10_000_000 (the core passes CPU_CLOCK_FREQ anyway)
     parameter BAUD_RATE = 9600,
     parameter SAMPLING_RATE = 16,
     parameter RX_FIFO_DEPTH = 16    // NEW: bytes the receiver can hold until they are read

@@ -1,5 +1,5 @@
 module baud_rate_gen #(
-    parameter int CLK_FREQ = 10_000_000,
+    parameter int CLK_FREQ = 50_000_000,   // NEW: was 10_000_000 (the core passes CPU_CLOCK_FREQ anyway)
     parameter int BAUD_RATE = 9600,
     parameter int SAMPLING_RATE = 16
 ) (

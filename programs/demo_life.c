@@ -31,7 +31,7 @@ int main(void)
     for (int i = 0; i < 5; i++) grid[0][H / 2 - 1 + seed[i][0]][W / 2 - 1 + seed[i][1]] = 1;
 
     str("\033[2J\033[?25l");
-    at(1, 1);  str("Zenith Core | RV32I @ 10 MHz | Conway's Game of Life");
+    at(1, 1);  str("Zenith Core | RV32I @ 50 MHz | Conway's Game of Life");
     for (uint32_t y = 0; y < H; y++)
         for (uint32_t x = 0; x < W; x++)
             if (grid[0][y][x]) { at(y + 2, x + 1); put('#'); pop++; }

@@ -6,7 +6,7 @@
 //   127.0.0.1:5556   "RESET\n" -> full reset incl. RAM -> "OK\n"
 //
 // The core runs free (as fast as the host allows). The UART is real bit-level 8N1 at the baud rate of the RTL, so the BIOS
-// sees exactly what it would see on the Arty. Because the sim is slower than 10 MHz wall-clock, UART bytes appear on the
+// sees exactly what it would see on the Arty. Because the sim is slower than 50 MHz wall-clock, UART bytes appear on the
 // socket proportionally slower than on hardware (the BIOS timeouts count simulated cycles, so they are not affected).
 //
 // Plusargs (all optional, ROM_HEX is read by rom.sv):
@@ -40,7 +40,7 @@
 #include "uart_bridge.hpp"
 
 // --- must match the RTL (rv32i.sv / uart.sv / baud_tick.sv) ---------------------------------------
-constexpr unsigned CPU_CLOCK_HZ    = 10000000;   // rv32i::CPU_CLOCK_FREQ
+constexpr unsigned CPU_CLOCK_HZ    = 50000000;   // rv32i::CPU_CLOCK_FREQ
 constexpr unsigned UART_BAUD_DEF   = 125000;     // uart::UART_BAUD_RATE
 constexpr unsigned UART_SAMPLING   = 16;         // uart::UART_SAMPLING_RATE
 constexpr size_t   RAM_WORDS       = 131072 / 4; // rv32i::RAM_SIZE_BYTES / 4

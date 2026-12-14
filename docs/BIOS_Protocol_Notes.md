@@ -23,15 +23,15 @@
 **Algorithm:**
 - Host sends `0xAA` (SYN) to initiate a connection.
 - BIOS responds with `0xAB` (SYN-ACK) to acknowledge.
-- Host sends `0xAC` (ACK) to confirm the connection is established. BIOS waits for this ACK for a fixed window of `0x8F00000` cycles (~15 seconds @ 10MHz). The BIOS counts receive loop passes rather than clock cycles, so the constant is divided by `UART_POLL_CYCLES` (cycles per pass, set in `bios.s`, currently a placeholder of 10).
+- Host sends `0xAC` (ACK) to confirm the connection is established. BIOS waits for this ACK for a fixed window of ~15 seconds (`0x8F00000` cycles at 10 MHz, multiplied by `CLOCK_SCALE` = `CPU_CLOCK_HZ` / 10 MHz in `bios.s`, so `0x2CB00000` cycles at 50 MHz). The BIOS counts receive loop passes rather than clock cycles, so the constant is divided by `UART_POLL_CYCLES` (cycles per pass, set in `bios.s`, currently a placeholder of 10).
 - If the byte received is not `0xAC`, the connection bit is cleared and BIOS responds with `0xEA` + sub-code `0x01` (Connection Invalid).
 - If no ACK arrives within the window, BIOS responds with `0xEA` + sub-code `0x02` (Connection Timeout). The connection bit is cleared here too. This also holds when connecting from the limited POST-fail state.
 - Once the handshake completes, the BIOS sends the POST results to the host (see POST below). This is only done on the **first** connection after a self test (boot or `0x5A`); reconnecting afterwards does not repeat it.
 - The `connect` command fails with a timeout if no SYN-ACK is received within the configured timeout window (see `--timeout` flag).
 
-> **NOTE:** The `--timeout` and `--retry` flags are purely client-side. The BIOS-side windows are fixed (ACK window above, `0x4000000` cycles (~6.7 seconds @ 10MHz) for every other byte read mid-command, converted with `UART_POLL_CYCLES` the same way).
+> **NOTE:** The `--timeout` and `--retry` flags are purely client-side. The BIOS-side windows are fixed (ACK window above, `0x4000000` cycles at 10 MHz (~6.7 seconds at any clock, scaled by `CLOCK_SCALE` the same way) for every other byte read mid-command, converted with `UART_POLL_CYCLES` the same way).
 
-> **NOTE (simulation build):** The BIOS timeouts count CPU cycles, so in Verilator they would take hours of wall-clock time. `TIMEOUT_DIV` divides every BIOS timeout (default `1` = real timeouts, for the FPGA build). The simulation build uses `TIMEOUT_DIV=16`, which gives a mid-command timeout (and idle heartbeat) of ~4.2M cycles (~0.42 s simulated @ 10 MHz, about 5,250 byte-times at 125000 baud) and an ACK window of ~9.4M cycles (~0.94 s simulated). Assemble with `-Wa,--defsym,TIMEOUT_DIV=16` when going through the `gcc` driver, or `--defsym TIMEOUT_DIV=16` when calling `as` directly. The figures assume the current `UART_POLL_CYCLES` placeholder, so they move with it once it is measured.
+> **NOTE (simulation build):** The BIOS timeouts count CPU cycles, so in Verilator they would take hours of wall-clock time. `TIMEOUT_DIV` divides every BIOS timeout (default `1` = real timeouts, for the FPGA build). The simulation build uses `TIMEOUT_DIV=16`, which gives a mid-command timeout (and idle heartbeat) of ~21M cycles (~0.42 s simulated @ 50 MHz, about 5,250 byte-times at 125000 baud) and an ACK window of ~47M cycles (~0.94 s simulated). Assemble with `-Wa,--defsym,TIMEOUT_DIV=16` when going through the `gcc` driver, or `--defsym TIMEOUT_DIV=16` when calling `as` directly. The figures assume the current `UART_POLL_CYCLES` placeholder, so they move with it once it is measured.
 
 > **NOTE:** Connecting is not enforced by the BIOS, the connection bit is only set/cleared for bookkeeping and the idle loop accepts commands regardless of it (except in the limited POST-fail state, see POST).
 
@@ -475,7 +475,7 @@ Response timeouts are additionally scaled with the expected transfer size (dump,
 - `rom` gives ROM size and addresses (8KiB, `0x00000000`-`0x00001FFF`)
 - `ram` gives RAM size and addresses (128KiB, `0x00002000`-`0x00021FFF`)
 - `mem` gives the total usable (ROM+RAM) memory size and addresses (136KiB, `0x00000000`-`0x00021FFF`). Addresses above this are either unmapped (Invalid region, `0x00022000`-`0x7FFFFFFF`) or reserved for MMIO (`0x80000000`-`0xFFFFFFFF`).
-- `clk` gives configured CPU design clock speed (10Mhz)
+- `clk` gives configured CPU design clock speed (50 MHz)
 - `baud` gives configured CPU UART baud tick (125000)
 
 > The BIOS also reports the program space (offset `0x2000`, size `0x1F000`) and the BIOS name (`Zenith Core BIOS v.1.0`).

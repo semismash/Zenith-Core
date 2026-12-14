@@ -29,7 +29,7 @@ int main(void)
 {
     uint32_t nact = 0;
     str("\033[2J\033[?25l\033[32m");
-    at(24, 1); str("Zenith Core | RV32I @ 10 MHz | digital rain");
+    at(24, 1); str("Zenith Core | RV32I @ 50 MHz | digital rain");
     flush();
 
     for (uint32_t t = 0; t < TICKS; t++) {

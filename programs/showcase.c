@@ -214,7 +214,7 @@ static void guessing_game(void)
 }
 
 /* ------------------------------------------------------------------------------------------ countdown */
-#define COUNT_STEP_CYCLES   10000000u       /* about 1 second at 10 MHz; z_uart_rx's timeout counts CPU cycles */
+#define COUNT_STEP_CYCLES   50000000u       /* about 1 second at 50 MHz; z_uart_rx's timeout counts CPU cycles */
 
 /* wait roughly `cycles` CPU cycles by letting the UART poll time out (a byte arriving would end the wait early) */
 static void delay(uint32_t cycles)
@@ -311,7 +311,7 @@ void main(void)
 {
     say("==================================================\n"
         "  ZENITH CORE  -  my own RV32I CPU, on an FPGA\n"
-        "  5-stage pipeline | forwarding | ~10 MHz | UART\n"
+        "  5-stage pipeline | forwarding | ~50 MHz | UART\n"
         "  no multiplier, no divider, no FPU, no libc\n"
         "  all built from scratch, hardware, and software.\n"
         "==================================================\n\n"

@@ -10,7 +10,7 @@
 
 #define W        40
 #define H        18
-#define TICK     1200000u      /* receive-poll timeout per tick, roughly 120 ms at 10 MHz */
+#define TICK     6000000u      /* receive-poll timeout per tick, roughly 120 ms at 50 MHz */
 
 static char     ob[512];
 static uint32_t on;

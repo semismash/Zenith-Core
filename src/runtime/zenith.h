@@ -29,7 +29,7 @@
 #define Z_MSG_STR             0x3Du         /* frame start byte (FB_MSG_STR / TB_MSG_STR)          */
 #define Z_MSG_FLSH            0x3Fu         /* frame end byte sent by z_puts (FB_MSG_FLSH)         */
 
-#define Z_UART_DEFAULT_TIMEOUT 50000000u    /* timeout 0 means this many cycles (5 s at 10 MHz)     */
+#define Z_UART_DEFAULT_TIMEOUT 250000000u   /* timeout 0 means this many cycles (5 s at 50 MHz)     */
 #define Z_UART_FOREVER         0xFFFFFFFFu  /* timeout value: never give up                          */
 
 /* ------------------------------------------------------------------------------------------------ error codes

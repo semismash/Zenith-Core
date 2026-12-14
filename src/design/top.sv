@@ -3,7 +3,7 @@ import rv32i::*;
 // NOTE: The RTL in this file was rewritten with the help of AI using logic dictated by the programmer, and was then human reviewed and tested.
 
 module top(
-    input logic clk,    // clock; 100 MHz board oscillator (E3), the core runs on the 10 MHz MMCM output
+    input logic clk,    // clock; 100 MHz board oscillator (E3), the core runs on the 50 MHz MMCM output
     input logic rst_n,  // active low reset; reset button (C2), synchronized below before it reaches the core
 
     // debugging
@@ -20,7 +20,7 @@ module top(
 );
 
     // ------------------------------------------------------------------------------------------
-    // clock: 100 MHz -> 10 MHz (MMCM: VCO = 100 MHz x 10 = 1000 MHz, CLKOUT0 = 1000 / 100 = 10 MHz)
+    // clock: 100 MHz -> 50 MHz (MMCM: VCO = 100 MHz x 10 = 1000 MHz, CLKOUT0 = 1000 / 20 = 50 MHz)   // NEW: was 10 MHz (/ 100)
     // Xilinx primitives don't exist in Verilator, so in simulation the input clock drives the core directly
     // ------------------------------------------------------------------------------------------
     logic cpu_clk;          // core clock
@@ -29,7 +29,7 @@ module top(
 `ifndef VERILATOR
     logic clkfb;            // MMCM feedback
     logic clkfb_buf;
-    logic clk_10m;          // unbuffered MMCM output
+    logic clk_10m;          // unbuffered MMCM output (name kept from the 10 MHz days, it is also the clock name in the Vivado reports)
 
     MMCME2_BASE #(                          
         .BANDWIDTH          ("OPTIMIZED"),  
@@ -116,7 +116,7 @@ module top(
 
     rv32i_core u_cpu (
         // clock and reset
-        .clk (cpu_clk),                     // 10 MHz core clock
+        .clk (cpu_clk),                     // 50 MHz core clock
         .rst_n (core_rst_n),                // synchronized reset
         // AXI4-Lite instruction port
         .if_araddr      (if_araddr),        
@@ -165,7 +165,7 @@ module top(
         .ROM_SIZE_BYTES     (ROM_SIZE_BYTES),   // x
         .RAM_SIZE_BYTES     (RAM_SIZE_BYTES)    // x
     ) u_mem (
-        .clk                (cpu_clk),          // 10 MHz core clock
+        .clk                (cpu_clk),          // 50 MHz core clock
         .rst_n              (core_rst_n),       // synchronized reset
         // instruction fetch; AXI4-Lite slave port
         .if_araddr          (if_araddr),        
