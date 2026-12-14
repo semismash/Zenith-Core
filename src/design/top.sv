@@ -36,7 +36,7 @@ module top(
         .CLKIN1_PERIOD      (10.0),         // 100 MHz in
         .DIVCLK_DIVIDE      (1),            
         .CLKFBOUT_MULT_F    (10.0),         // VCO 1000 MHz (Artix-7 -1 range 600 - 1200 MHz)
-        .CLKOUT0_DIVIDE_F   (100.0),        // 10 MHz
+        .CLKOUT0_DIVIDE_F   (20.0),         // 50 MHz
         .CLKOUT0_DUTY_CYCLE (0.5),          
         .CLKOUT0_PHASE      (0.0),          
         .STARTUP_WAIT       ("FALSE")       

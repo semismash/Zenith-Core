@@ -111,9 +111,9 @@ report_utilization -file post_synth_utilization.rpt
 # ---------------------------------------------------------------------------------------- implementation
 opt_design
 place_design
-phys_opt_design                     # NEW: after placement, replicates / re-places cells on the failing paths (only acts when timing is not met)
+phys_opt_design                     ;# NEW: after placement, replicates / re-places cells on the failing paths (only acts when timing is not met)
 route_design
-phys_opt_design                     # NEW: after routing, fixes what is left on the failing paths and re-routes only the nets it changed
+phys_opt_design                     ;# NEW: after routing, fixes what is left on the failing paths and re-routes only the nets it changed
 write_checkpoint -force post_route.dcp
 report_timing_summary -delay_type min_max -max_paths 10 -file post_route_timing.rpt
 report_utilization -file post_route_utilization.rpt
