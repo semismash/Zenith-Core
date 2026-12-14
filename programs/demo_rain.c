@@ -8,6 +8,7 @@
 #define H        22
 #define MAXACT   7u
 #define TICKS    500u
+#define PAUSE    220000u       /* busy-wait per tick, roughly 40 ms at 50 MHz (about 9 cycles per pass), tune to taste */
 
 static char     ob[768];
 static uint32_t on;
@@ -20,6 +21,8 @@ static void at(uint32_t row, uint32_t col) { str("\033["); num(row); put(';'); n
 static uint32_t rng = 2463534242u;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static char glyph(void) { static const char set[] = "01ABCDEFXYZ$#@%&*+=<>?"; return set[rnd() % (sizeof set - 1u)]; }
+
+static void delay(uint32_t n) { for (volatile uint32_t i = 0; i < n; i++) { } }
 
 static uint8_t act[W], ln[W];
 static int16_t hy[W];
@@ -50,6 +53,7 @@ int main(void)
         str("\033[32m");
         at(H + 1, 1);
         flush();
+        delay(PAUSE);
     }
 
     str("\033[0m\033[2J\033[H\033[?25h");

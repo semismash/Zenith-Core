@@ -7,7 +7,7 @@
 #define W      40
 #define H      20
 #define GENS   330u
-#define PAUSE  30000u          /* extra busy-wait per generation, tune to taste */
+#define PAUSE  500000u         /* extra busy-wait per generation, roughly 90 ms at 50 MHz (about 9 cycles per pass), tune to taste */
 
 /* ---- tiny output buffer: everything is batched into as few z_puts() frames as possible ---- */
 static char     ob[1024];

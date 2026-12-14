@@ -2,15 +2,15 @@
  *
  * Controls: send a one-letter message with the CLI (the CLI's message command, e.g. sendmsg):
  *     w a s d   steer           p   toggle autopilot           q   quit
- * Any key starts the game ('p' starts it on autopilot). Input is only polled between ticks and the UART has no
- * receive FIFO, so a key that arrives while a frame is being drawn can be lost; just send it again.
+ * Any key starts the game ('p' starts it on autopilot). Input is only polled between ticks; the UART receive FIFO
+ * keeps up to 16 bytes, so a key that arrives while a frame is being drawn is read at the next poll.
  * Needs an ANSI terminal of at least 80x24. */
 #include <stdint.h>
 #include "zenith.h"
 
 #define W        40
 #define H        18
-#define TICK     6000000u      /* receive-poll timeout per tick, roughly 120 ms at 50 MHz */
+#define TICK     15000000u     /* receive-poll timeout per tick, roughly 300 ms at 50 MHz (a key that arrives ends the wait early) */
 
 static char     ob[512];
 static uint32_t on;
