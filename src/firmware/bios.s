@@ -1,6 +1,6 @@
 # BIOS specific constant declarations
 .equ CPU_CLOCK_HZ,      50000000                    # NEW: was 10000000. core clock, the timeouts and the H3 cooldown are derived from it (same value as dd_clk)
-.equ UART_BAUD_RATE,    125000                      # UART baud rate, used to size the cooldown window in byte-times (same value as dd_baud)
+.equ UART_BAUD_RATE,    625000                      # UART baud rate, used to size the cooldown window in byte-times (same value as dd_baud)
 .equ UART_POLL_CYCLES,  10                          # PLACEHOLDER (review later): clock cycles one pass of the uart_rx wait loop takes; measure in sim and adjust
 .ifndef TIMEOUT_DIV
 .equ TIMEOUT_DIV, 1                                 # 1 = real timeouts (FPGA)
@@ -157,7 +157,7 @@ dd_regc:    # GPR count
 dd_clk:     # configured clock speed
     .word   50000000    # Hz (same value as CPU_CLOCK_HZ)
 dd_baud:    # configured UART baud tick rate
-    .word   125000      # baud
+    .word   625000      # baud
 
 # Other
 connection_timeout:

@@ -35,7 +35,7 @@ Zenith is currently set up and tested on **Windows 11**, with everything run fro
 | FPGA synthesis and programming | AMD Xilinx Vivado 2025.1, driven in batch mode through Tcl (no Vivado project files are kept) |
 | FPGA board | Digilent Arty A7-100T (Artix-7 `xc7a100tcsg324-1`), programmed and accessed over its micro-USB port (JTAG and USB-UART) |
 
-On the FPGA, the 100 MHz board oscillator is divided down to a 50 MHz core clock, and the UART runs at 125000 baud (8N1). Vivado has to be on your `PATH` for the FPGA commands (for example `export PATH=$PATH:/c/Xilinx/2025.1/Vivado/bin`; if only the launcher script is found, use `make fpga VIVADO=vivado.bat`).
+On the FPGA, the 100 MHz board oscillator is divided down to a 50 MHz core clock, and the UART runs at 625000 baud (8N1). Vivado has to be on your `PATH` for the FPGA commands (for example `export PATH=$PATH:/c/Xilinx/2025.1/Vivado/bin`; if only the launcher script is found, use `make fpga VIVADO=vivado.bat`).
 
 ### Makefile Usage
 

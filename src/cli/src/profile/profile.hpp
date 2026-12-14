@@ -34,8 +34,8 @@ namespace profile_mod {
             uint16_t reset_port{5556};
             std::string serial_port{};
 
-            // fixed for now (125000 8N1, see Device Config in the protocol notes)
-            static constexpr uint32_t BAUD_RATE = 125000;
+            // fixed for now (625000 8N1, see Device Config in the protocol notes)
+            static constexpr uint32_t BAUD_RATE = 625000;
             static constexpr size_t CHUNK_SIZE = 4;             // bytes per writer chunk, abort is checked between chunks
             static constexpr double BASE_RESPONSE_S = 2.0;      // response timeout on top of the transfer time
             static constexpr double CONNECT_TIMEOUT_S = 2.0;    // default SYN-ACK wait

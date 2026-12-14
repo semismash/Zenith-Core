@@ -31,7 +31,7 @@
 
 > **NOTE:** The `--timeout` and `--retry` flags are purely client-side. The BIOS-side windows are fixed (ACK window above, `0x4000000` cycles at 10 MHz (~6.7 seconds at any clock, scaled by `CLOCK_SCALE` the same way) for every other byte read mid-command, converted with `UART_POLL_CYCLES` the same way).
 
-> **NOTE (simulation build):** The BIOS timeouts count CPU cycles, so in Verilator they would take hours of wall-clock time. `TIMEOUT_DIV` divides every BIOS timeout (default `1` = real timeouts, for the FPGA build). The simulation build uses `TIMEOUT_DIV=16`, which gives a mid-command timeout (and idle heartbeat) of ~21M cycles (~0.42 s simulated @ 50 MHz, about 5,250 byte-times at 125000 baud) and an ACK window of ~47M cycles (~0.94 s simulated). Assemble with `-Wa,--defsym,TIMEOUT_DIV=16` when going through the `gcc` driver, or `--defsym TIMEOUT_DIV=16` when calling `as` directly. The figures assume the current `UART_POLL_CYCLES` placeholder, so they move with it once it is measured.
+> **NOTE (simulation build):** The BIOS timeouts count CPU cycles, so in Verilator they would take hours of wall-clock time. `TIMEOUT_DIV` divides every BIOS timeout (default `1` = real timeouts, for the FPGA build). The simulation build uses `TIMEOUT_DIV=16`, which gives a mid-command timeout (and idle heartbeat) of ~21M cycles (~0.42 s simulated @ 50 MHz, about 26,250 byte-times at 625000 baud) and an ACK window of ~47M cycles (~0.94 s simulated). Assemble with `-Wa,--defsym,TIMEOUT_DIV=16` when going through the `gcc` driver, or `--defsym TIMEOUT_DIV=16` when calling `as` directly. The figures assume the current `UART_POLL_CYCLES` placeholder, so they move with it once it is measured.
 
 > **NOTE:** Connecting is not enforced by the BIOS, the connection bit is only set/cleared for bookkeeping and the idle loop accepts commands regardless of it (except in the limited POST-fail state, see POST).
 
@@ -183,7 +183,7 @@ Options to be able to be configured:
 - Usable RAM
 - Baud Tick Rate
 
-> **NOTE (TBD):** UART frame format (data bits / parity / stop bits) is still to be finalized. Current operation assumes a fixed baud rate (125000, hardcoded for now, reconfigurable later), with timing-based pacing as the only flow control (see `sendbytes --interval`) and no hardware flow control (no RTS/CTS).
+> **NOTE (TBD):** UART frame format (data bits / parity / stop bits) is still to be finalized. Current operation assumes a fixed baud rate (625000, hardcoded for now, reconfigurable later), with timing-based pacing as the only flow control (see `sendbytes --interval`) and no hardware flow control (no RTS/CTS).
 
 ## OUTPUT
 
@@ -367,7 +367,7 @@ Options to be able to be configured:
 
 > **NOTE:** Timeouts while idle (waiting for a command byte) are silent. After any error or timeout the BIOS returns to idle (or the limited POST-fail idle if the last self test failed).
 
-> **NOTE:** After sending any error response (and after a mid-command timeout, `0xEF` + `0x01` or `0xEA` + `0x02`) the BIOS waits until its UART receiver has been quiet for 5 byte-times (50 bit times, ~0.4 ms @ 125000 baud) before returning to idle. It reads and discards every byte that arrives in that time (each received byte restarts the wait) and sends nothing. The console should therefore stop transmitting and flush its queued bytes as soon as it sees an error byte pair, and stay silent for at least that long before the next command. A host that only resumes after the cooldown has ended is not protected, its remaining bytes would be read as new commands.
+> **NOTE:** After sending any error response (and after a mid-command timeout, `0xEF` + `0x01` or `0xEA` + `0x02`) the BIOS waits until its UART receiver has been quiet for 5 byte-times (50 bit times, ~80 µs @ 625000 baud) before returning to idle. It reads and discards every byte that arrives in that time (each received byte restarts the wait) and sends nothing. The console should therefore stop transmitting and flush its queued bytes as soon as it sees an error byte pair, and stay silent for at least that long before the next command. A host that only resumes after the cooldown has ended is not protected, its remaining bytes would be read as new commands.
 
 ---
 
@@ -380,7 +380,7 @@ Options to be able to be configured:
 The console has two profiles, selected with `switch`. Everything profile dependent (transport, timeouts, cooldown, pacing) comes from the active profile, and the values set with `config` are kept per profile.
 
 - **`sim`**: TCP to the Verilator bridge (data port, default `127.0.0.1:5555`, raw UART bytes only). Verilator free-runs, so the BIOS timeouts are in simulated time while the console works in wall-clock time. `sim_time_scale` is the number of wall-clock seconds per simulated second (default `1.0`, measure the simulation speed to set it, e.g. a 500 kHz simulation is `20`). All client side timeouts (response, idle, fallback timer, ready-signal cap) are multiplied by it, the cooldown floor stays at wall-clock time. The simulation expects a BIOS built with a short `TIMEOUT_DIV` (see Connection).
-- **`fpga`**: serial port, 125000 8N1, no flow control, real wall-clock timeouts, normal BIOS build.
+- **`fpga`**: serial port, 625000 8N1, no flow control, real wall-clock timeouts, normal BIOS build.
 
 Response timeouts are additionally scaled with the expected transfer size (dump, verify, load read-back, device data and so on), so a large transfer does not time out while it is still arriving.
 
@@ -476,7 +476,7 @@ Response timeouts are additionally scaled with the expected transfer size (dump,
 - `ram` gives RAM size and addresses (128KiB, `0x00002000`-`0x00021FFF`)
 - `mem` gives the total usable (ROM+RAM) memory size and addresses (136KiB, `0x00000000`-`0x00021FFF`). Addresses above this are either unmapped (Invalid region, `0x00022000`-`0x7FFFFFFF`) or reserved for MMIO (`0x80000000`-`0xFFFFFFFF`).
 - `clk` gives configured CPU design clock speed (50 MHz)
-- `baud` gives configured CPU UART baud tick (125000)
+- `baud` gives configured CPU UART baud tick (625000)
 
 > The BIOS also reports the program space (offset `0x2000`, size `0x1F000`) and the BIOS name (`Zenith Core BIOS v.1.0`).
 
