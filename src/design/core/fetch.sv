@@ -71,7 +71,6 @@ module fetch #(
     assign redirect_eff = redirect && !stall;                                           
     assign space        = (int'(inflight) + int'(cap_cnt)) < MAX_OUTSTANDING;           // registered state only, no path from RVALID to ARVALID
 
-
     function automatic logic [PTR_W-1:0] ptr_inc(input logic [PTR_W-1:0] p);            // wrap-around pointer increment
         return (int'(p) == MAX_OUTSTANDING - 1) ? '0 : p + 1'b1;                        // see above
     endfunction                                                                         // see above
