@@ -5,7 +5,7 @@ import rv32i::*;
 typedef enum Word {
 
     // UART
-    UART_STATUS     = 32'h00000000,     // I; includes both rx_valid (LSB) + tx_busy (LSB + 1)
+    UART_STATUS     = 32'h00000000,     // I; rx_valid (bit 0), tx_busy (bit 1), rx_overrun (bit 2, write 1 to clear)
     UART_RX_DATA    = 32'h00000004,     // I
     UART_TX_DATA    = 32'h00000008,     // O
 
@@ -70,6 +70,8 @@ module mmio_interface (
     output logic uart_tx_start,
     input logic uart_tx_busy,
     output logic uart_rx_ack,
+    input logic uart_rx_overrun,        // NEW: sticky, a received byte was dropped because the RX FIFO was full
+    output logic uart_rx_overrun_clr,   // NEW: one-cycle pulse, written by a store of 1 to bit 2 of UART_STATUS
     // TELEMTRY UNIT
     output logic meta_enable,
     output logic meta_clear,
@@ -91,7 +93,7 @@ module mmio_interface (
     Byte p_meta_control;        // 0x80001000   [0x00001000] (O)
 
     // INPUTS
-    assign p_uart_status  = {6'b0, uart_tx_busy | uart_tx_start, uart_rx_valid & ~uart_rx_ack};    // busy shows from the cycle after the TX write, rx_valid hides while the pop is in flight
+    assign p_uart_status  = {5'b0, uart_rx_overrun, uart_tx_busy | uart_tx_start, uart_rx_valid & ~uart_rx_ack};    // busy shows from the cycle after the TX write, rx_valid hides while the pop is in flight
 
     // OUTPUTS
     assign uart_tx_data   = p_uart_tx_data;
@@ -137,11 +139,13 @@ module mmio_interface (
             p_uart_tx_data  <= '0;      // was never reset
             p_meta_control  <= '0;
             uart_rx_ack     <= 1'b0;
+            uart_rx_overrun_clr <= 1'b0;
         end else begin
 
             // initialization
             uart_tx_start   <= 1'b0;
             uart_rx_ack     <= 1'b0;                // one-cycle pulse
+            uart_rx_overrun_clr <= 1'b0;            // one-cycle pulse
             
             p_meta_control[0] <= 1'b0;            // only the clear bit self-clears (one-cycle pulse), meta_enable (bit 1) is held
 
@@ -157,6 +161,10 @@ module mmio_interface (
             data_bvalid <= data_awvalid && data_wvalid;                             
             if (data_awvalid && data_wvalid) begin                                  // output function
                 case (wr_word)                                                      
+                    UART_STATUS: begin                                              // NEW: only bit 2 (rx_overrun) is writable, write 1 to clear
+                        data_bresp <= RESP_OKAY;                                    
+                        if (data_wstrb[0] && data_wdata[2]) uart_rx_overrun_clr <= 1'b1;
+                    end                                                             
                     UART_TX_DATA: begin                                             
                         data_bresp <= RESP_OKAY;                                    
                         if (data_wstrb[0] && !(uart_tx_busy || uart_tx_start)) begin    // lane 0 only, a write while busy is ignored (still OKAY)
@@ -168,7 +176,7 @@ module mmio_interface (
                         data_bresp <= RESP_OKAY;                                    
                         if (data_wstrb[0]) p_meta_control <= data_wdata[7:0];       // lane 0 only (lane 1 is the read-only mirror)
                     end                                                             
-                    default: data_bresp <= RESP_SLVERR;                             // read-only (status, RX data, counters) or unmapped, nothing is written
+                    default: data_bresp <= RESP_SLVERR;                             // read-only (RX data, counters) or unmapped, nothing is written
                 endcase                                                             
             end                                                                     
         end

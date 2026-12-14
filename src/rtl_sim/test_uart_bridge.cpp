@@ -141,6 +141,44 @@ static void suite(int clk, int baud, int samp, uint16_t base_port) {
         std::printf("  T2 burst of %zu bytes: %s\n", tx.size(), r.data.got == want ? "ok" : "FAILED");
     }
 
+    // T8: the firmware is busy for 1.5 byte times right after its first byte (the BIOS does this at the start of every command:
+    // it sends its state update first) while a burst keeps arriving. Every byte must still be received.
+    {
+        r.data.got.clear(); r.fw.seen.clear();
+        std::string tx;
+        for (int i = 0; i < 16; ++i) tx.push_back(static_cast<char>(0x30 + i));
+        r.fw.stall_arm = byte_cycles * 3 / 2;
+        r.data.send(tx);
+        r.run_until(byte_cycles * 40, [&] { return r.fw.seen.size() >= tx.size(); });
+        CHECK(bytes(r.fw.seen) == tx, "T8 busy firmware lost bytes: got %zu of %zu", r.fw.seen.size(), tx.size());
+        std::printf("  T8 burst while the firmware is busy: %s\n", bytes(r.fw.seen) == tx ? "ok" : "FAILED");
+        r.run(byte_cycles * 30);                      // let the echoes drain
+        r.data.got.clear();
+    }
+
+    // T9: the firmware stays busy long enough for the FIFO to fill: the oldest 16 bytes are kept (plus the one it already read),
+    // the rest are dropped, the overrun flag is set, and it stays set until it is cleared
+    {
+        r.data.got.clear(); r.fw.seen.clear();
+        std::string tx;
+        for (int i = 0; i < 24; ++i) tx.push_back(static_cast<char>(0x50 + i));
+        r.fw.stall_arm = byte_cycles * 30;
+        r.data.send(tx);
+        r.run(byte_cycles * 28);                      // all 24 bytes have arrived, the firmware is still busy
+        CHECK(r.dev.rx_overrun, "T9 overrun flag not set after the FIFO overflowed");
+        r.run_until(byte_cycles * 40, [&] { return r.fw.seen.size() >= 17 && !r.fw.stall_left; });
+        r.run(byte_cycles * 5);
+        const std::string kept = tx.substr(0, 17);   // 1 read before the stall + 16 in the FIFO
+        CHECK(bytes(r.fw.seen) == kept, "T9 kept the wrong bytes (got %zu, want the first 17)", r.fw.seen.size());
+        CHECK(r.dev.rx_overrun, "T9 overrun flag cleared by itself");
+        r.fw.clear_overrun = true;
+        r.run(10);
+        CHECK(!r.dev.rx_overrun, "T9 overrun flag not cleared");
+        std::printf("  T9 FIFO overflow (new bytes dropped, flag sticky): %s\n", (bytes(r.fw.seen) == kept && !r.dev.rx_overrun) ? "ok" : "FAILED");
+        r.run(byte_cycles * 30);                      // let the echoes drain
+        r.data.got.clear();
+    }
+
     // T3: "RESET" arriving in two TCP pieces must trigger exactly one reset, only after the newline
     {
         r.resets = 0; r.rst.got.clear();

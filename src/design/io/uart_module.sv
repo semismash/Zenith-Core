@@ -1,7 +1,8 @@
 module uart_module #(
     parameter CLK_FREQ = 10_000_000,
     parameter BAUD_RATE = 9600,
-    parameter SAMPLING_RATE = 16
+    parameter SAMPLING_RATE = 16,
+    parameter RX_FIFO_DEPTH = 16    // NEW: bytes the receiver can hold until they are read
 ) (
     // clock and reset
     input   logic clk,
@@ -14,8 +15,10 @@ module uart_module #(
     // rx
     input   logic rx,
     input   logic rx_ack,
+    input   logic rx_overrun_clr,   // NEW: one-cycle pulse, clears rx_overrun
     output  logic [7:0] rx_data,
-    output  logic rx_valid
+    output  logic rx_valid,
+    output  logic rx_overrun        // NEW: a received byte was dropped because the FIFO was full (sticky)
 );
 
     logic baud_tick;
@@ -47,7 +50,8 @@ module uart_module #(
     );
 
     uart_rx #(
-        .SAMPLING_RATE    (SAMPLING_RATE)
+        .SAMPLING_RATE    (SAMPLING_RATE),
+        .FIFO_DEPTH       (RX_FIFO_DEPTH)
     ) u_uart_rx (
         // clock, reset, and tick
         .clk              (clk),
@@ -56,9 +60,11 @@ module uart_module #(
         // input receiver
         .rx               (rx),
         .rx_ack           (rx_ack),
+        .overrun_clr      (rx_overrun_clr),
         // data and validity output
         .rx_data          (rx_data),
-        .rx_valid         (rx_valid)
+        .rx_valid         (rx_valid),
+        .rx_overrun       (rx_overrun)
     );
 
 endmodule

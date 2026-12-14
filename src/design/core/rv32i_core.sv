@@ -245,6 +245,8 @@ module rv32i_core (
     logic       uart_tx_start;
     logic       uart_tx_busy;
     logic       uart_rx_ack;
+    logic       uart_rx_overrun;        // NEW: UART RX FIFO overflowed (sticky), shown in UART_STATUS bit 2
+    logic       uart_rx_overrun_clr;    // NEW: pulse from the MMIO to clear it
 
     // meta unit
     logic meta_clear;
@@ -643,6 +645,8 @@ module rv32i_core (
         .uart_tx_start      (uart_tx_start),
         .uart_tx_busy       (uart_tx_busy),
         .uart_rx_ack        (uart_rx_ack),
+        .uart_rx_overrun    (uart_rx_overrun),
+        .uart_rx_overrun_clr(uart_rx_overrun_clr),
         // TELEMETRY UNIT
         .meta_enable        (meta_enable),
         .meta_clear         (meta_clear),
@@ -754,7 +758,8 @@ module rv32i_core (
     uart_module #(
         .CLK_FREQ         (CPU_CLOCK_FREQ),
         .BAUD_RATE        (UART_BAUD_RATE),
-        .SAMPLING_RATE    (UART_SAMPLING_RATE)
+        .SAMPLING_RATE    (UART_SAMPLING_RATE),
+        .RX_FIFO_DEPTH    (UART_RX_FIFO_DEPTH)
     ) u_uart_module (
         // clock and reset
         .clk              (clk),
@@ -767,8 +772,10 @@ module rv32i_core (
         // rx
         .rx               (i_rx),
         .rx_ack           (uart_rx_ack),
+        .rx_overrun_clr   (uart_rx_overrun_clr),
         .rx_data          (uart_rx_data),
-        .rx_valid         (uart_rx_valid)
+        .rx_valid         (uart_rx_valid),
+        .rx_overrun       (uart_rx_overrun)
     );
 
     // sticky STOP and fault flags (cleared only by reset). A fault is only taken from an instruction that survives to EX

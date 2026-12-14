@@ -92,8 +92,10 @@ module uart_test (
         .tx_busy  (tx_busy),
         .rx       (i_rx),
         .rx_ack   (rx_ack),
+        .rx_overrun_clr (1'b0),     // NEW
         .rx_data  (rx_data),
-        .rx_valid (rx_valid)
+        .rx_valid (rx_valid),
+        .rx_overrun ()              // NEW: not used by this bring-up test
     );
 
     // ------------------------------------------------------------------------------------------
