@@ -13,6 +13,17 @@ module fetch #(
     // redirect from EX (taken branch / JAL / JALR)
     input logic redirect,
     input Word  redirect_pc,
+    // branch predictor
+    output Word  bp_lookup_pc,          // address being looked up (req_pc)
+    output logic bp_predict_valid,      // that address is accepted this cycle, so the prediction is really used
+    input  logic bp_taken,
+    input  Word  bp_pc_addr,            // next PC: target if predicted taken, else req_pc + 4
+    input  BranchHistory bp_br_history,
+    input  logic bp_btb_hit,
+    output logic br_taken_predict,      // the four below go to IF/ID
+    output BranchHistory br_history,
+    output logic btb_hit,
+    output PCAddrNoUnused br_target_predict,
     // AXI4-Lite read master (instruction port, read-only, no write channels)
     output Word  if_araddr,
     output logic if_arvalid,
@@ -43,6 +54,7 @@ module fetch #(
     Word  af_pc    [MAX_OUTSTANDING];   // PC of the request
     logic af_mis   [MAX_OUTSTANDING];   // misaligned PC (fault carried with the response)
     logic af_stale [MAX_OUTSTANDING];   // issued before a redirect -> response gets dropped (the "discard" bookkeeping)
+    BPInfo af_bp   [MAX_OUTSTANDING];   // prediction made for the request
     logic [PTR_W-1:0] af_head;
     logic [PTR_W-1:0] af_tail;
     logic [CNT_W-1:0] inflight;         // accepted ARs whose R has not arrived yet
@@ -51,6 +63,7 @@ module fetch #(
     Word  cb_instr [MAX_OUTSTANDING];
     Word  cb_pc    [MAX_OUTSTANDING];
     logic cb_fault [MAX_OUTSTANDING];
+    BPInfo cb_bp   [MAX_OUTSTANDING];   // prediction of the buffered instruction
     logic [PTR_W-1:0] cb_head;
     logic [PTR_W-1:0] cb_tail;          
     logic [CNT_W-1:0] cap_cnt;          
@@ -60,6 +73,9 @@ module fetch #(
     logic req_from_hold;                // which source drives the AR this cycle
     logic req_from_redirect;            
     logic req_from_pend;                
+    logic req_from_seq;                 // plain sequential request (req_pc), the only kind that is predicted
+    BPInfo push_bp;                     // prediction stored with the request pushed this cycle
+    BPInfo out_bp;                      // prediction of the instruction delivered this cycle
     logic push_stale;                   // stale flag of the entry pushed this cycle
     logic ar_hs;                        // AR handshake
     logic r_hs;                         // R handshake
@@ -80,6 +96,7 @@ module fetch #(
         req_from_hold     = 1'b0;                                                       
         req_from_redirect = 1'b0;                                                       
         req_from_pend     = 1'b0;                                                       
+        req_from_seq      = 1'b0;                                                       // default
         if (hold_valid) begin                                                           // VALID and payload stay stable until ARREADY
             if_araddr     = hold_addr;                                                  
             if_arvalid    = 1'b1;                                                       
@@ -95,11 +112,17 @@ module fetch #(
         end else begin                                                                  // sequential fetch
             if_araddr  = req_pc;                                                        
             if_arvalid = space;                                                         
+            req_from_seq = 1'b1;                                                        // mark it as the predicted source
         end                                                                             
     end                                                                                 
 
     assign ar_hs      = if_arvalid && if_arready;                                       
     assign push_stale = req_from_hold && (hold_stale || redirect_eff);                  // a held request older than the redirect is wrong-path
+
+    // predictor lookup, only req_pc is looked up (it comes straight from a register), a redirect target, a deferred target or a held request carries an all-zero prediction, which means "not looked up"
+    assign bp_lookup_pc     = req_pc;
+    assign bp_predict_valid = ar_hs && req_from_seq;
+    assign push_bp          = req_from_seq ? '{taken: bp_taken, btb_hit: bp_btb_hit, history: bp_br_history, target: bp_pc_addr[ADDR_BIT_C - 1 : UNUSED_BIT_C]} : '0;
 
     // response side
     assign if_rready = 1'b1;                                                            
@@ -120,6 +143,11 @@ module fetch #(
     assign fetch_valid = deliver_from_cb || deliver_from_r;                                                             
     assign instr_out   = deliver_from_cb ? cb_instr[cb_head] : (deliver_from_r ? if_rdata : NOP_INSTR);                 // nop bubble when nothing is delivered
     assign pc_out      = deliver_from_cb ? cb_pc[cb_head]    : (deliver_from_r ? af_pc[af_head] : '0);                  
+    assign out_bp            = deliver_from_cb ? cb_bp[cb_head] : (deliver_from_r ? af_bp[af_head] : '0);
+    assign br_taken_predict  = out_bp.taken;
+    assign br_history        = out_bp.history;
+    assign btb_hit           = out_bp.btb_hit;
+    assign br_target_predict = out_bp.target;
     assign mem_fault   = deliver_from_cb ? cb_fault[cb_head] : (deliver_from_r ? (if_rresp[1] | af_mis[af_head]) : 1'b0);  // resp[1] HIGH = any error
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -146,6 +174,7 @@ module fetch #(
                 af_pc[af_tail]    <= if_araddr;                                         
                 af_mis[af_tail]   <= (if_araddr[1:0] != 2'b00);                         // misaligned fetch is carried as a fault bit
                 af_stale[af_tail] <= push_stale;                                        
+                af_bp[af_tail]    <= push_bp;                                           // store the prediction with the request
                 af_tail           <= ptr_inc(af_tail);                                  
             end                                                                         
             if (r_hs) af_head <= ptr_inc(af_head);                                      // pop
@@ -185,7 +214,7 @@ module fetch #(
                         req_pc     <= pend_pc + 32'd4;                                  
                         pend_valid <= 1'b0;                                             
                     end else begin                                                      
-                        req_pc <= req_pc + 32'd4;                                       
+                        req_pc <= bp_pc_addr;                                           // the predictor gives the target or req_pc + 4
                     end                                                                 
                 end else if (if_arvalid && req_from_pend && !hold_valid) begin          // the pending target just moved into the hold
                     pend_valid <= 1'b0;                                                 
@@ -197,6 +226,7 @@ module fetch #(
                     cb_instr[cb_tail] <= if_rdata;                                      
                     cb_pc[cb_tail]    <= af_pc[af_head];                                
                     cb_fault[cb_tail] <= if_rresp[1] | af_mis[af_head];                 
+                    cb_bp[cb_tail]    <= af_bp[af_head];                                // keep the prediction with the instruction
                     cb_tail           <= ptr_inc(cb_tail);                              
                 end                                                                     
                 cap_cnt <= cap_cnt + CNT_W'(cb_push) - CNT_W'(deliver_from_cb);         

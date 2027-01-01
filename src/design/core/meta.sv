@@ -13,12 +13,16 @@ module meta (
     input logic is_stall,
     input logic is_l_use,
     input logic is_br_flush,
+    input logic is_branch_resolved,
+    input logic is_mispredict,
     // output
     output MetaCount meta_cycle_count,
     output MetaCount meta_instr_count,
     output MetaCount meta_stall_count,
     output MetaCount meta_l_use_count,
-    output MetaCount meta_br_flush_count
+    output MetaCount meta_br_flush_count,
+    output MetaCount meta_br_count,         // BPU: conditional branches resolved
+    output MetaCount meta_mispred_count     // BPU: how many of them were mispredicted
 );
 
     MetaCount cycle_count;   // upto 2^23 cycles tracking
@@ -26,6 +30,8 @@ module meta (
     MetaCount stall_count;
     MetaCount l_use_count;
     MetaCount br_flush_count;
+    MetaCount br_count;
+    MetaCount mispred_count;
 
     logic       post_flush;     // high in the cycle right after a branch flush, when ID can only hold a NOP bubble
     logic [1:0] boot_mask;      // the first 2 cycles after reset only have bubbles in ID (the first fetch response arrives a cycle later)
@@ -37,6 +43,8 @@ module meta (
             stall_count     <= '0;
             l_use_count     <= '0;
             br_flush_count  <= '0;
+            br_count        <= '0;
+            mispred_count   <= '0;
             post_flush      <= 1'b0;    
             boot_mask       <= 2'd2;
         end else begin
@@ -48,12 +56,16 @@ module meta (
                 stall_count     <= '0;                          
                 l_use_count     <= '0;                          
                 br_flush_count  <= '0;                          
+                br_count        <= '0;
+                mispred_count   <= '0;
             end else if (enable) begin
                 cycle_count     <= cycle_count + 1'b1;
                 if (is_instr && !post_flush && boot_mask == 2'd0)   instr_count     <= instr_count + 1'b1;  // counted at ID when the instruction advances, bubbles masked
                 if (is_stall)       stall_count     <= stall_count + 1'b1;
                 if (is_l_use)       l_use_count     <= l_use_count + 1'b1;
                 if (is_br_flush)    br_flush_count  <= br_flush_count + 2'd2;    // add 2 cycles here since flushes void 2 cycles worth of instructions
+                if (is_branch_resolved) br_count    <= br_count + 1'b1;
+                if (is_mispredict)  mispred_count   <= mispred_count + 1'b1;
             end
         end
     end
@@ -63,5 +75,7 @@ module meta (
     assign meta_stall_count = stall_count;
     assign meta_l_use_count = l_use_count;
     assign meta_br_flush_count = br_flush_count;
+    assign meta_br_count = br_count;
+    assign meta_mispred_count = mispred_count;
 
 endmodule

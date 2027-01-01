@@ -1,6 +1,6 @@
 import rv32i::*;
 
-module ex_mem ( // 77 bits
+module ex_mem ( // 79 bits
     input logic clk,
     input logic rst_n,  // asynchronous active low reset
     input logic stall,
@@ -15,6 +15,8 @@ module ex_mem ( // 77 bits
     input logic i_reg_write,      // 1 bit
     input logic i_mem_to_reg,     // 1 bit
     input logic i_is_stop,        // 1 bit
+    input logic i_is_branch,      // 1 bit
+    input logic i_bp_mispredict,  // 1 bit
 
     output Word o_rs2_val,
     output RegAddr o_rd_addr,
@@ -24,7 +26,9 @@ module ex_mem ( // 77 bits
     output logic [2:0] o_funct3,
     output logic o_reg_write,
     output logic o_mem_to_reg,
-    output logic o_is_stop        // replaces o_valid_instr
+    output logic o_is_stop,       // replaces o_valid_instr
+    output logic o_is_branch,
+    output logic o_bp_mispredict
 );
 
     // control bits: reset and cleared, so a bubble never does anything
@@ -35,18 +39,24 @@ module ex_mem ( // 77 bits
             o_reg_write     <= '0;
             o_mem_to_reg    <= '0;
             o_is_stop       <= '0;
+            o_is_branch     <= '0;
+            o_bp_mispredict <= '0;
         end else if (clear) begin   // synchronous clear, tied to 0 in rv32i_core for now (kept for the trap flush)
             o_mem_read      <= '0;
             o_mem_write     <= '0;
             o_reg_write     <= '0;
             o_mem_to_reg    <= '0;
             o_is_stop       <= '0;
+            o_is_branch     <= '0;
+            o_bp_mispredict <= '0;
         end else if (!stall) begin  // do normal logic if NOT a stall
             o_mem_read      <= i_mem_read;
             o_mem_write     <= i_mem_write;
             o_reg_write     <= i_reg_write;
             o_mem_to_reg    <= i_mem_to_reg;
             o_is_stop       <= i_is_stop;   // replaces o_valid_instr
+            o_is_branch     <= i_is_branch;
+            o_bp_mispredict <= i_bp_mispredict;
         end
     end
 

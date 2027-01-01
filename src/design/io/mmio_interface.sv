@@ -31,7 +31,15 @@ typedef enum Word {
     META_CYCLE_C_0  = 32'h00001014,     // I
     META_CYCLE_C_1  = 32'h00001015,     // I
     META_CYCLE_C_2  = 32'h00001016,     // I
-    META_CYCLE_C_3  = 32'h00001017      // I
+    META_CYCLE_C_3  = 32'h00001017,     // I
+    META_BR_C_0     = 32'h00001018,     // I
+    META_BR_C_1     = 32'h00001019,     // I
+    META_BR_C_2     = 32'h0000101A,     // I
+    META_BR_C_3     = 32'h0000101B,     // I
+    META_MISPR_C_0  = 32'h0000101C,     // I
+    META_MISPR_C_1  = 32'h0000101D,     // I
+    META_MISPR_C_2  = 32'h0000101E,     // I
+    META_MISPR_C_3  = 32'h0000101F      // I
 
 } MMIOAddress;
 
@@ -79,7 +87,9 @@ module mmio_interface (
     input MetaCount meta_instr_count,
     input MetaCount meta_stall_count,
     input MetaCount meta_l_use_count,
-    input MetaCount meta_br_flush_count
+    input MetaCount meta_br_flush_count,
+    input MetaCount meta_br_count,
+    input MetaCount meta_mispred_count
 );
 
     Word rd_word;                   // word offset of the read inside the MMIO region (bit 31 and addr[1:0] dropped)
@@ -121,6 +131,8 @@ module mmio_interface (
             META_L_USE_C_0: rd_val = meta_l_use_count;                              
             META_FLUSH_C_0: rd_val = meta_br_flush_count;                           
             META_CYCLE_C_0: rd_val = meta_cycle_count;
+            META_BR_C_0:    rd_val = meta_br_count;
+            META_MISPR_C_0: rd_val = meta_mispred_count;
             default:        rd_resp = RESP_SLVERR;                                  // unmapped MMIO word
         endcase                                                                     
     end                                                                             

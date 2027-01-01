@@ -1,6 +1,6 @@
 import rv32i::*;
 
-module id_ex (  // 162 bits
+module id_ex (  // 188 bits
     input logic clk,
     input logic rst_n,  // asynchronous active low reset
     input logic stall,
@@ -31,6 +31,10 @@ module id_ex (  // 162 bits
     input logic i_is_stop,        // 1 bit
     input logic i_illegal,        // 1 bit
     input logic i_if_fault,       // 1 bit
+    input logic i_br_taken_predict,             // 1 bit
+    input BranchHistory i_br_history,           // 8 bits
+    input logic i_btb_hit,                      // 1 bit
+    input PCAddrNoUnused i_br_target_predict,   // 16 bits
 
     output logic o_use_rs1,
     output logic o_use_rs2,
@@ -56,7 +60,11 @@ module id_ex (  // 162 bits
     output logic o_mem_to_reg,
     output logic o_is_stop,       
     output logic o_illegal,
-    output logic o_if_fault
+    output logic o_if_fault,
+    output logic o_br_taken_predict,
+    output BranchHistory o_br_history,
+    output logic o_btb_hit,
+    output PCAddrNoUnused o_br_target_predict
 );
 
     // control bits: reset and cleared, so a bubble never does anything
@@ -75,6 +83,8 @@ module id_ex (  // 162 bits
             o_is_stop      <= '0;    
             o_illegal      <= '0;    
             o_if_fault     <= '0;    
+            o_br_taken_predict <= '0;   // a bubble carries no prediction
+            o_btb_hit          <= '0;   // ditto
         end else if (clear) begin   // synchronous clear (flush / load-use bubble / stop squash), now its own branch
             o_use_rs1     <= '0;    // a bubble reads nothing
             o_use_rs2     <= '0;
@@ -89,6 +99,8 @@ module id_ex (  // 162 bits
             o_is_stop      <= '0;     
             o_illegal      <= '0;     
             o_if_fault     <= '0;     
+            o_br_taken_predict <= '0;   // a flushed instruction carries no prediction
+            o_btb_hit          <= '0;   // ditto
         end else if (!stall) begin  // do normal logic if NOT a stall
             o_use_rs1      <= i_use_rs1;
             o_use_rs2      <= i_use_rs2;
@@ -103,6 +115,8 @@ module id_ex (  // 162 bits
             o_is_stop      <= i_is_stop;
             o_illegal      <= i_illegal;
             o_if_fault     <= i_if_fault;
+            o_br_taken_predict <= i_br_taken_predict;   // passed along
+            o_btb_hit          <= i_btb_hit;            // ditto
         end
     end
 
@@ -121,6 +135,8 @@ module id_ex (  // 162 bits
             o_alu_op       <= i_alu_op;
             o_funct3       <= i_funct3;
             o_pc_in1_sel   <= i_pc_in1_sel;
+            o_br_history        <= i_br_history;            // only looked at when btb_hit is set
+            o_br_target_predict <= i_br_target_predict;     // only looked at when br_taken_predict is set
         end
     end
 

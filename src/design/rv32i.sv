@@ -123,6 +123,13 @@ package rv32i;
         PCTag pc_tag;
         logic valid;
     } BTBEntry;
+
+    typedef struct packed {
+        logic taken;
+        logic btb_hit;
+        BranchHistory history;
+        PCAddrNoUnused target;
+    } BPInfo;  // 26 bits, all zeros = not looked up
     /* verilator lint_on UNUSEDPARAM */
 
 endpackage

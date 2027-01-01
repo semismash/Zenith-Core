@@ -129,6 +129,31 @@ module rv32i_core (
     logic data_fault_q;         
     logic illegal_q;            
 
+    Word  bp_lookup_pc;             // address fetch is requesting
+    logic bp_predict_valid;         // that request was accepted
+    logic bp_branch_taken;
+    Word  bp_pc_addr;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic bp_is_branch;             // not used yet, kept for riscVia's port list
+    /* verilator lint_on UNUSEDSIGNAL */
+    BranchHistory bp_br_history;
+    logic bp_btb_hit;
+    logic bp_mispredict;            // replaces branch_taken as the redirect / flush signal
+    Word  bp_redirect_pc;           // where fetch goes on a mispredict
+    // prediction carried with the instruction: fetch -> IF/ID -> ID/EX
+    logic if_br_taken_predict;
+    BranchHistory if_br_history;
+    logic if_btb_hit;
+    PCAddrNoUnused if_br_target_predict;
+    logic if_id_br_taken_predict;
+    BranchHistory if_id_br_history;
+    logic if_id_btb_hit;
+    PCAddrNoUnused if_id_br_target_predict;
+    logic id_ex_br_taken_predict;
+    BranchHistory id_ex_br_history;
+    logic id_ex_btb_hit;
+    PCAddrNoUnused id_ex_br_target_predict;
+
     // fetch
     logic if_fault_out;
     Instruction instr;
@@ -217,6 +242,8 @@ module rv32i_core (
     logic ex_mem_reg_write;
     logic ex_mem_mem_to_reg;
     logic ex_mem_stop;          
+    logic ex_mem_is_branch;
+    logic ex_mem_bp_mispredict;
 
     // lsu
     logic [2:0] funct3;
@@ -231,6 +258,8 @@ module rv32i_core (
     logic [2:0] mem_wb_funct3;  
     logic [1:0] mem_wb_addr_lo; 
     logic mem_wb_stop;          
+    logic mem_wb_is_branch;
+    logic mem_wb_bp_mispredict;
 
 
     // forwarding unit
@@ -256,6 +285,8 @@ module rv32i_core (
     MetaCount meta_stall_count;
     MetaCount meta_l_use_count;
     MetaCount meta_br_flush_count;
+    MetaCount meta_br_count;
+    MetaCount meta_mispred_count;
 
     Word ex_result;
     Word pc_plus4;
@@ -323,8 +354,19 @@ module rv32i_core (
         .rst_n             (rst_n),
         .stall             (!hz_if_id_enable),  // IF/ID frozen (was !hz_pc_enable, the PC register moved into fetch)
         // redirect from EX
-        .redirect          (branch_taken),      
-        .redirect_pc       (pc_target),         
+        .redirect          (bp_mispredict),     // was branch_taken, a correctly predicted branch needs no redirect
+        .redirect_pc       (bp_redirect_pc),    // can be pc_target or be PC + 4 now
+        // bp lookup, and the prediction that goes to IF/ID
+        .bp_lookup_pc      (bp_lookup_pc),
+        .bp_predict_valid  (bp_predict_valid),
+        .bp_taken          (bp_branch_taken),
+        .bp_pc_addr        (bp_pc_addr),
+        .bp_br_history     (bp_br_history),
+        .bp_btb_hit        (bp_btb_hit),
+        .br_taken_predict  (if_br_taken_predict),
+        .br_history        (if_br_history),
+        .btb_hit           (if_btb_hit),
+        .br_target_predict (if_br_target_predict),
         // AXI4-Lite instruction port (straight to the core ports)
         .if_araddr         (if_araddr),
         .if_arvalid        (if_arvalid),        
@@ -340,6 +382,37 @@ module rv32i_core (
         .fetch_valid       (fetch_valid)
     );
 
+    branch_predictor u_branch_predictor (
+        // clk and reset
+        .clk                    (clk),
+        .rst_n                  (rst_n),
+        // IF-stage inputs
+        .pc                     (bp_lookup_pc),
+        // EX-stage verification inputs
+        .ex_pc                  (id_ex_pc),
+        .ex_is_branch           (id_ex_is_branch && hz_id_ex_enable),
+        .ex_is_jump             ((id_ex_is_jal || id_ex_is_jalr) && hz_id_ex_enable),
+        .ex_br_taken_predict    (id_ex_br_taken_predict),
+        .ex_br_taken_actual     (branch_taken),
+        .ex_br_history          (id_ex_br_history),
+        .ex_btb_hit             (id_ex_btb_hit && hz_id_ex_enable),
+        .ex_br_target           (pc_target),
+        .ex_br_target_predict   (Word'({id_ex_br_target_predict, 2'b00})),
+        .predict_valid          (bp_predict_valid),
+        // to fetch (speculative next PC)
+        .branch_taken           (bp_branch_taken),
+        .pc_addr                (bp_pc_addr),
+        // to fetch, carried to IF/ID with the instruction
+        .is_branch_out          (bp_is_branch),
+        .br_history_out         (bp_br_history),
+        .btb_hit_out            (bp_btb_hit),
+        // EX-stage misprediction flag
+        .mispredict_out         (bp_mispredict)
+    );
+
+    // go to the real target, or roll back to PC + 4 if it was wrongly predicted taken
+    assign bp_redirect_pc = branch_taken ? pc_target : pc_plus4;
+
     if_id u_if_id (
         // clk and reset
         .clk            (clk),
@@ -350,10 +423,18 @@ module rv32i_core (
         .i_pc           (fetch_pc),
         .i_instr        (instr),
         .i_fault        (if_fault_out),     // fetch fault travels with the instruction
+        .i_br_taken_predict     (if_br_taken_predict),
+        .i_br_history           (if_br_history),
+        .i_btb_hit              (if_btb_hit),
+        .i_br_target_predict    (if_br_target_predict),
         // output
         .o_pc           (if_id_pc),
-        .o_instr        (if_id_instr),      // added trailing comma for o_fault
-        .o_fault        (if_id_fault)       
+        .o_instr        (if_id_instr),
+        .o_fault        (if_id_fault),
+        .o_br_taken_predict     (if_id_br_taken_predict),
+        .o_br_history           (if_id_br_history),
+        .o_btb_hit              (if_id_btb_hit),
+        .o_br_target_predict    (if_id_br_target_predict)
     );
 
     // direct primitive slice (does not require explicit decoding)
@@ -432,6 +513,10 @@ module rv32i_core (
         .i_is_stop        (d_stop),
         .i_illegal        (id_kill),                    // decode-illegal or fetch fault, flushed with the instruction if it was on a wrong path
         .i_if_fault       (if_id_fault),
+        .i_br_taken_predict     (if_id_br_taken_predict),
+        .i_br_history           (if_id_br_history),
+        .i_btb_hit              (if_id_btb_hit),
+        .i_br_target_predict    (if_id_br_target_predict),
         // output
         .o_use_rs1        (id_ex_use_rs1),
         .o_use_rs2        (id_ex_use_rs2),
@@ -457,7 +542,11 @@ module rv32i_core (
         .o_mem_to_reg     (id_ex_mem_to_reg),
         .o_is_stop        (id_ex_stop),
         .o_illegal        (id_ex_illegal),    
-        .o_if_fault       (id_ex_if_fault)    
+        .o_if_fault       (id_ex_if_fault),
+        .o_br_taken_predict     (id_ex_br_taken_predict),
+        .o_br_history           (id_ex_br_history),
+        .o_btb_hit              (id_ex_btb_hit),
+        .o_br_target_predict    (id_ex_br_target_predict)
     );
 
     alu u_alu(  // x
@@ -507,6 +596,8 @@ module rv32i_core (
         .i_reg_write    (id_ex_reg_write),
         .i_mem_to_reg   (id_ex_mem_to_reg),
         .i_is_stop      (id_ex_stop),       // replaces i_valid_instr
+        .i_is_branch    (id_ex_is_branch),
+        .i_bp_mispredict(bp_mispredict && id_ex_is_branch),     // conditional branches only, same as riscVia
         // output
         .o_rs2_val      (ex_mem_rs2_val),
         .o_rd_addr      (ex_mem_rd_addr),
@@ -516,7 +607,9 @@ module rv32i_core (
         .o_funct3       (ex_mem_funct3),
         .o_reg_write    (ex_mem_reg_write),
         .o_mem_to_reg   (ex_mem_mem_to_reg),
-        .o_is_stop      (ex_mem_stop)       // replaces o_valid_instr
+        .o_is_stop      (ex_mem_stop),      // replaces o_valid_instr
+        .o_is_branch    (ex_mem_is_branch),
+        .o_bp_mispredict(ex_mem_bp_mispredict)
     );
 
     lsu #(  // X
@@ -654,7 +747,9 @@ module rv32i_core (
         .meta_instr_count   (meta_instr_count),
         .meta_stall_count   (meta_stall_count),
         .meta_l_use_count   (meta_l_use_count),
-        .meta_br_flush_count(meta_br_flush_count)
+        .meta_br_flush_count(meta_br_flush_count),
+        .meta_br_count      (meta_br_count),
+        .meta_mispred_count (meta_mispred_count)
     );
 
     mem_wb u_mem_wb (
@@ -671,6 +766,8 @@ module rv32i_core (
         .i_funct3       (ex_mem_funct3),    
         .i_addr_lo      (ex_mem_result[1:0]),   
         .i_is_stop      (ex_mem_stop),
+        .i_is_branch    (ex_mem_is_branch),
+        .i_bp_mispredict(ex_mem_bp_mispredict),
         // output
         .o_rd_addr      (mem_wb_rd_addr),
         .o_result       (mem_wb_result),    // replaces .o_rd_data
@@ -678,7 +775,9 @@ module rv32i_core (
         .o_mem_to_reg   (mem_wb_mem_to_reg),    
         .o_funct3       (mem_wb_funct3),    
         .o_addr_lo      (mem_wb_addr_lo),   
-        .o_is_stop      (mem_wb_stop)       // replaces .o_valid_instr
+        .o_is_stop      (mem_wb_stop),      // replaces .o_valid_instr
+        .o_is_branch    (mem_wb_is_branch),
+        .o_bp_mispredict(mem_wb_bp_mispredict)
     );
 
     write_back u_write_back (               // load lane pick + sign / zero extension + mem_to_reg mux
@@ -710,7 +809,7 @@ module rv32i_core (
         .mem_wb_rd             (mem_wb_rd_addr),
         // TO STALL UNIT DIRECTLY
         .id_ex_mem_read        (id_ex_mem_read),    // if load (X)
-        .branch_taken          (branch_taken),      // check if a branch was taken, to stall control hazards for now (X)
+        .branch_taken          (bp_mispredict),     // check if a branch was taken, to stall control hazards for now (X)
         .data_fetch_valid      (data_fetch_valid),
         .wb_data_wait          (wb_data_wait),          
         .freeze                (freeze),                
@@ -748,11 +847,15 @@ module rv32i_core (
         .is_stall               (hz_meta_is_stall),
         .is_l_use               (hz_meta_is_l_use),
         .is_br_flush            (hz_meta_branch_flush),
+        .is_branch_resolved     (mem_wb_is_branch && hz_mem_wb_enable),         // counted once, when the branch leaves WB
+        .is_mispredict          (mem_wb_bp_mispredict && hz_mem_wb_enable),
         .meta_cycle_count       (meta_cycle_count),
         .meta_instr_count       (meta_instr_count),
         .meta_stall_count       (meta_stall_count),
         .meta_l_use_count       (meta_l_use_count),
-        .meta_br_flush_count    (meta_br_flush_count)
+        .meta_br_flush_count    (meta_br_flush_count),
+        .meta_br_count          (meta_br_count),
+        .meta_mispred_count     (meta_mispred_count)
     );
 
     uart_module #(

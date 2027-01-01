@@ -83,7 +83,7 @@
   },
   "branch_chains": {
    "hash": "6cc28d72c999",
-   "cycles": 637
+   "cycles": 419
   },
   "branch_forward_distances": {
    "hash": "4e5587f78f58",
@@ -95,7 +95,7 @@
   },
   "branch_loops": {
    "hash": "0aaa0fa7ac42",
-   "cycles": 252
+   "cycles": 218
   },
   "branch_matrix_0": {
    "hash": "323e9226609c",
@@ -503,75 +503,75 @@
   },
   "stress_bubble_sort": {
    "hash": "427494031006",
-   "cycles": 5686,
+   "cycles": 4524,
    "tele_instr": 3586,
    "tele_stall": 496,
    "tele_luse": 496,
-   "tele_flush": 1594
+   "tele_flush": 432
   },
   "stress_collatz": {
    "hash": "bda00eaa685c",
-   "cycles": 8960,
+   "cycles": 6638,
    "tele_instr": 5956,
    "tele_stall": 0,
    "tele_luse": 0,
-   "tele_flush": 2994
+   "tele_flush": 672
   },
   "stress_crc32": {
    "hash": "f59b7065f002",
-   "cycles": 4864,
+   "cycles": 3990,
    "tele_instr": 3258,
    "tele_stall": 64,
    "tele_luse": 64,
-   "tele_flush": 1532
+   "tele_flush": 658
   },
   "stress_fib_iter": {
    "hash": "3cbdef00be17",
-   "cycles": 445,
+   "cycles": 373,
    "tele_instr": 341,
    "tele_stall": 0,
    "tele_luse": 0,
-   "tele_flush": 94
+   "tele_flush": 22
   },
   "stress_fib_recursive": {
    "hash": "96c3e9d845b7",
-   "cycles": 7216,
+   "cycles": 5696,
    "tele_instr": 4416,
    "tele_stall": 464,
    "tele_luse": 464,
-   "tele_flush": 2326
+   "tele_flush": 806
   },
   "stress_gcd": {
    "hash": "49fff51e9f1e",
-   "cycles": 17140,
+   "cycles": 8914,
    "tele_instr": 8726,
    "tele_stall": 0,
    "tele_luse": 0,
-   "tele_flush": 8404
+   "tele_flush": 178
   },
   "stress_matmul_4x4": {
    "hash": "5c9ba466966b",
-   "cycles": 3439,
+   "cycles": 2741,
    "tele_instr": 2455,
    "tele_stall": 0,
    "tele_luse": 0,
-   "tele_flush": 974
+   "tele_flush": 276
   },
   "stress_memcpy_checksum": {
    "hash": "fc6304ef3592",
-   "cycles": 4928,
+   "cycles": 3822,
    "tele_instr": 3304,
    "tele_stall": 456,
    "tele_luse": 456,
-   "tele_flush": 1158
+   "tele_flush": 52
   },
   "stress_sieve": {
    "hash": "23b7f7e65c3d",
-   "cycles": 10004,
+   "cycles": 7168,
    "tele_instr": 6196,
    "tele_stall": 508,
    "tele_luse": 508,
-   "tele_flush": 3290
+   "tele_flush": 454
   },
   "x0_never_written": {
    "hash": "1e568e7c2d70",
