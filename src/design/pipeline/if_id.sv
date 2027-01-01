@@ -12,7 +12,7 @@ module if_id (  // 91 bits
     input logic i_br_taken_predict,
     input BranchHistory i_br_history,
     input logic i_btb_hit,
-    input PCAddrNoUnused i_br_target_predict,-
+    input PCAddrNoUnused i_br_target_predict,
 
     output Word o_pc,
     output Instruction o_instr,

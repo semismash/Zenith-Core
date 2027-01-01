@@ -14,6 +14,16 @@
 #include <verilated.h>
 #include "Vbp_tb.h"
 
+//--------------------------------------------------------------------------------
+// [CHANGED] : the same two things test_main.cpp has, without them the link fails on MSYS2
+double sc_time_stamp() { return 0; }
+
+#if defined(_WIN32)
+#include <string>
+namespace std { namespace __cxx11 { template class basic_string<char>; } }
+#endif
+//--------------------------------------------------------------------------------
+
 static constexpr int BHT_N = 1 << PC_IDX_BIT_C;
 static constexpr int PHT_N = 1 << HISTORY_BIT_C;
 static constexpr int SETS  = 1 << BTB_IDX_BIT_C;
