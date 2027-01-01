@@ -84,19 +84,25 @@ package rv32i;
         else                        return REGION_NONE;
     endfunction
 
-    // NEW: branch predictor (see docs/Branch_Predictor_Spec.md)
-    localparam     BP_BHT_IDX_BITS  = 8;                // 2^n local histories (BHT), indexed by PC
-    localparam     BP_HIST_BITS     = 8;                // history length, so 2^n 2-bit counters (PHT)
-    localparam     BP_BTB_SETS_LOG2 = 5;                // 2^n BTB sets (at least 1)
-    /* verilator lint_off UNUSEDPARAM */   // used only by the predictor, remove once it is instantiated
-    localparam     BP_BTB_WAYS      = 4;                // power of two, at least 2
-    localparam bit BP_FWD           = 1'b0;             // 1: forward the pending table write to the lookup
-    localparam bit BP_SPEC_HIST     = 1'b0;             // 1: shift the history at lookup, repair it on a mispredict
-    /* verilator lint_on UNUSEDPARAM */
+    /* verilator lint_off UNUSEDPARAM */
+    // branch predictor constants
+    localparam PC_IDX_BIT_C = 8;
+    localparam BTB_IDX_BIT_C = 5;
+    localparam ADDR_BIT_C = $clog2(RAM_END);        // 18
+    localparam BHT_ENTRY_C = 1 << PC_IDX_BIT_C;     // 2 ^ PC_IDX_BIT_C
+    localparam HISTORY_BIT_C = 8;
+    localparam PHT_ENTRY_C = 1 << HISTORY_BIT_C;    // 2 ^ HISTORY_BIT_C
+    localparam BTB_WAYS_C = 4;
+    localparam BTB_SET_C = 1 << BTB_IDX_BIT_C;      // 2 ^ BTB_IDX_BIT_C, 32 sets
+    //localparam BTB_ENTRY_C = BTB_WAYS_C * BTB_SET_C;
+    //localparam BTB_ENTRY_BITS_C = (DATA_WIDTH - UNUSED_BIT_C) + (DATA_WIDTH - PC_IDX_BIT_C - UNUSED_BIT_C) + (1);   // 53 bits = 30 + 22 +1
+    // an entry is uncond (1) + target (16) + tag (11) + valid (1) = 29 bits
+    // layout is {TARGET_ADDR, PC TAG BITS, VALID BIT}
+    // ^^ "but smash, you can just write it as 2*DATA_WIDTH_C - 2*UNUSED_BIT_C - PC_IDX_BIT_C + 1 :((("
+    // stfu gng im doing it for your own readability, you ingrate
+    localparam PLRU_BIT_C = BTB_WAYS_C - 1; // 3
 
-    localparam BP_ADDR_BITS = $clog2(RAM_END);                          // code only exists below RAM_END (18 bits)
-    localparam BP_TGT_BITS  = BP_ADDR_BITS - 2;                         // targets are stored as word addresses
-    localparam BP_TAG_BITS  = BP_ADDR_BITS - 2 - BP_BTB_SETS_LOG2;
+    localparam UNUSED_BIT_C = 2;
 
     typedef enum logic [1:0] {
         STRONG_NT   = 2'b00,
@@ -105,25 +111,18 @@ package rv32i;
         STRONG_T    = 2'b11
     } BranchConfidenceState;
 
-    typedef logic [BP_BHT_IDX_BITS-1:0]  BHTIndex;
-    typedef logic [BP_BTB_SETS_LOG2-1:0] BTBIndex;
-    typedef logic [BP_HIST_BITS-1:0]     BranchHistory;
-    typedef logic [BP_TGT_BITS-1:0]      BPTarget;
-    typedef logic [BP_TAG_BITS-1:0]      BTBTag;
+    typedef logic [PC_IDX_BIT_C - 1:0] PCIndex;
+    typedef logic [HISTORY_BIT_C - 1:0] BranchHistory;
+    typedef logic [ADDR_BIT_C - UNUSED_BIT_C - 1 : 0] PCAddrNoUnused;    // 16 bits
+    typedef logic [ADDR_BIT_C - BTB_IDX_BIT_C - UNUSED_BIT_C - 1 : 0] PCTag;    // 11 bits
+    typedef logic [BTB_IDX_BIT_C - 1 : 0] BTBIndex;
 
-    typedef struct packed {                 // one BTB way (the valid bit is held separately, in flops)
-        logic    uncond;                    // JAL/JALR: always predicted taken on a hit
-        BTBTag   pc_tag;
-        BPTarget target_addr;
+    typedef struct packed {
+        logic uncond;    // set for JAL/JALR
+        PCAddrNoUnused target_addr;
+        PCTag pc_tag;
+        logic valid;
     } BTBEntry;
-
-    typedef struct packed {                 // what a prediction carries down the pipeline, all zeros = "no lookup"
-        logic         looked_up;
-        logic         hit;
-        logic         uncond;
-        logic         taken;
-        BPTarget      target_addr;
-        BranchHistory history;              // history the prediction was made with
-    } BPInfo;
+    /* verilator lint_on UNUSEDPARAM */
 
 endpackage

@@ -32,7 +32,7 @@ regenerates it.
 
 * **unit** - Python self-tests of the encoder, assembler, ISS and generators. Building the directed programs also
   checks every one of them against the ISS and against hand-computed values, so a wrong *test* is caught here.
-* **predictor** - builds `src/design/predictor/` alone in six configurations (the `BP_*` localparams of `rv32i.sv`
+* **predictor** - builds `src/design/predictor/` alone in two configurations (the predictor sizes in `rv32i.sv`
   overridden in a copy under `build/test/predictor/`) and runs `harness/bp_test.cpp`. See
   `docs/Branch_Predictor_Spec.md`.
 * **lint** - `verilator --lint-only -Wall`. Warnings are not failures by themselves: the count per warning type is

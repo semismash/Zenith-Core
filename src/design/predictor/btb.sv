@@ -1,140 +1,141 @@
-// NOTE: Reworked using AI from the programmer's original riscVia predictor, following docs/Branch_Predictor_Spec.md.
-// NEW: a resolving branch first checks for its own tag (so no duplicate ways), PLRU moves on writes only,
-//      false hits can be invalidated, and each way is its own distributed RAM.
+/* verilator lint_off IMPORTSTAR */
+import rv32i::*;
+/* verilator lint_on IMPORTSTAR */
 
-module btb import rv32i::*; (
+module btb(
     // clock and reset
     input logic clk,
     input logic rst_n,
     // INPUTS:
     // read from BTB
-    input BTBIndex access_index,    // to read from PC index for cache hit/miss
-    input BTBTag read_tag,          // read tag for comparison and fetching target address
-    // for updating the cache
-    input logic write_enable,           // allocate or update this branch's entry
-    input logic invalidate,             // drop this PC's entry, if it has one
-    input BTBIndex write_index,         // set to write to (the way is figured out by the module itself)
-    input BTBTag write_tag,
-    input BPTarget write_tgt,
-    input logic write_uncond,
+    input BTBIndex access_index,             // to read from PC index for cache hit/miss
+    input PCTag read_tag,           // read tag for comparison and fetching target address
+    // for writing to cache
+    input logic write_enable,           // if to be written at the address
+    input BTBIndex write_index,              // index to write to in the PC (cache replacement figured out by the module itself)
+    input PCTag write_tag,              // the 11 tag bits to be used for matching
+    input PCAddrNoUnused write_tgt,     // the 16 bit target address to be added to corresponding BTB entry
+    input logic write_uncond,           // entry being written belongs to a jump
+    input logic invalidate,             // drop the entry matching write_index + write_tag
+    // forwarding: to be checked later, theory is that it can be directly done through the current write ports
     // OUTPUTS:
     output logic cache_hit,         // indicates if cache hit or miss
-    output BTBEntry data_out        // output data (type + tag + target addr) upon cache hit
+    output BTBEntry data_out        // output data (target addr + tag + valid bits) upon cache hit
 );
+    typedef struct packed {
+        BTBEntry [BTB_WAYS_C - 1 : 0] ways;
+        logic [PLRU_BIT_C - 1 : 0] plru;
+    } BTBSet;  
+    
+    BTBSet [BTB_SET_C - 1 : 0] btb_cache;
+    BTBSet cur_read_set;
+    BTBSet cur_write_set;
+    BTBSet new_write_set;
 
-    localparam int SETS   = 1 << BP_BTB_SETS_LOG2;
-    localparam int WAYS   = BP_BTB_WAYS;
-    localparam int LEVELS = $clog2(WAYS);
-
-    typedef logic [LEVELS-1:0] WayIndex;
-    typedef logic [WAYS-2:0]   PlruBits;    // binary tree, node 0 = root, children of n are 2n+1 and 2n+2
-
-    logic [WAYS-1:0] valid [SETS];
-    PlruBits         plru  [SETS];
-
-    BTBEntry read_ways  [WAYS];             // lookup set
-    BTBEntry write_ways [WAYS];             // set being updated
     BTBEntry write_entry;
-    logic [WAYS-1:0] match;                 // ways of the updated set that already hold this tag
-    logic [WAYS-1:0] way_write;             // one-hot: way written this cycle
-    logic [WAYS-1:0] next_valid;            // valid bits of the updated set after this cycle
-    WayIndex write_way;
-    logic do_write;
-
-    // PLRU: follow the bits to the victim (1 = go to the upper half)
-    function automatic WayIndex plru_victim(input PlruBits bits);
-        int node = 0;
-        for (int l = 0; l < LEVELS; l++) node = 2 * node + 1 + int'(bits[WayIndex'(node)]);
-        return WayIndex'(node - (WAYS - 1));
-    endfunction
-
-    // PLRU: point every node on the way's path away from it
-    function automatic PlruBits plru_touch(input PlruBits bits, input WayIndex way);
-        PlruBits res = bits;
-        int node = 0;
-        for (int l = 0; l < LEVELS; l++) begin
-            logic dir = way[LEVELS - 1 - l];
-            res[WayIndex'(node)] = !dir;
-            node = 2 * node + 1 + int'(dir);
-        end
-        return res;
-    endfunction
-
-    // one RAM per way, 2 read ports and 1 write port
-    for (genvar w = 0; w < WAYS; w++) begin : g_way
-        BTBEntry ram [SETS];
-
-        initial begin
-            for (int s = 0; s < SETS; s++) ram[s] = '0;
-        end
-
-        assign read_ways[w]  = ram[access_index];
-        assign write_ways[w] = ram[write_index];
-
-        always_ff @(posedge clk) begin
-            if (way_write[w]) ram[write_index] <= write_entry;
-        end
-    end
-
-    // update side
-    always_comb begin
-
-        write_entry = '{    //sets bit to valid when writing (uwu)
-            uncond: write_uncond,
-            pc_tag: write_tag,
-            target_addr: write_tgt
-        };
-
-        for (int w = 0; w < WAYS; w++) match[w] = valid[write_index][w] && (write_ways[w].pc_tag == write_tag);
-
-        // way choice: own entry first, then an empty way, then the PLRU victim
-        write_way = plru_victim(plru[write_index]);
-        for (int w = WAYS - 1; w >= 0; w--) if (!valid[write_index][w]) write_way = WayIndex'(w);
-        for (int w = 0; w < WAYS; w++)      if (match[w])               write_way = WayIndex'(w);
-
-        // an entry that is already correct is left alone
-        do_write = write_enable && !(match[write_way] && (write_ways[write_way] == write_entry));
-
-        way_write = '0;
-        next_valid = valid[write_index];
-        if (do_write) begin
-            way_write[write_way]  = 1'b1;
-            next_valid[write_way] = 1'b1;
-        end else if (invalidate) begin
-            next_valid = next_valid & ~match;
-        end
-
-    end
-
-    // lookup side
-    logic same_set, entry_valid;
-    BTBEntry entry;
+    logic read_0_eq, read_1_eq, read_2_eq, read_3_eq;
+    logic [BTB_WAYS_C - 1 : 0] write_eq;
+    logic forwarded;    // if the value is forwared or not
 
     always_comb begin
+
+        // initialize driven logic and ports
         cache_hit = 1'b0;
         data_out = '0;
-        entry = '0;
-        entry_valid = 1'b0;
-        same_set = BP_FWD && (access_index == write_index);
-        for (int w = 0; w < WAYS; w++) begin
-            entry = (same_set && way_write[w]) ? write_entry : read_ways[w];
-            entry_valid = same_set ? next_valid[w] : valid[access_index][w];
-            if (entry_valid && (entry.pc_tag == read_tag)) begin    // at most one way can match
-                cache_hit = 1'b1;
-                data_out = entry;
+        forwarded = 1'b0;
+
+        // initialize indexes
+        cur_read_set = btb_cache[access_index];
+        cur_write_set = btb_cache[write_index];
+        new_write_set = cur_write_set;
+
+        write_entry = '{    //sets bit to valid when writing (uwu)
+            target_addr: write_tgt, 
+            pc_tag: write_tag,
+            valid: 1'b1,
+            uncond: write_uncond
+        }; 
+
+        // update cache using PLRU replacement policy, and updaate respective PLRU bits
+        if (cur_write_set.plru[0]) begin
+            if (cur_write_set.plru[2]) begin
+                new_write_set.ways[3] = write_entry;
+            end else begin
+                new_write_set.ways[2] = write_entry;
+            end
+            new_write_set.plru[2] = !new_write_set.plru[2];
+        end else begin
+            if (cur_write_set.plru[1]) begin
+                new_write_set.ways[1] = write_entry;
+            end else begin
+                new_write_set.ways[0] = write_entry;
+            end
+            new_write_set.plru[1] = !new_write_set.plru[1];
+        end
+        new_write_set.plru[0] = !new_write_set.plru[0];
+
+        // if the tag is already in the set, update (or invalidate) that way and discard the PLRU allocation above
+        for (int w = 0; w < BTB_WAYS_C; w++)
+            write_eq[w] = cur_write_set.ways[w].valid && (cur_write_set.ways[w].pc_tag == write_tag);
+
+        if (invalidate || (|write_eq)) begin
+            new_write_set = cur_write_set;
+            for (int w = 0; w < BTB_WAYS_C; w++) begin
+                if (write_eq[w]) begin
+                    new_write_set.ways[w] = write_entry;
+                    new_write_set.ways[w].valid = !invalidate;
+                end
             end
         end
+        
+        // forwarding values to check, else check normally
+        if ((write_enable || invalidate) && (access_index == write_index)) begin    // an invalidate is forwarded too
+            forwarded = 1'b1;
+            read_0_eq = new_write_set.ways[0].valid && (new_write_set.ways[0].pc_tag == read_tag);
+            read_1_eq = new_write_set.ways[1].valid && (new_write_set.ways[1].pc_tag == read_tag);
+            read_2_eq = new_write_set.ways[2].valid && (new_write_set.ways[2].pc_tag == read_tag);
+            read_3_eq = new_write_set.ways[3].valid && (new_write_set.ways[3].pc_tag == read_tag);
+        end else begin
+            forwarded = 1'b0;
+            read_0_eq = cur_read_set.ways[0].valid && (cur_read_set.ways[0].pc_tag == read_tag);
+            read_1_eq = cur_read_set.ways[1].valid && (cur_read_set.ways[1].pc_tag == read_tag); 
+            read_2_eq = cur_read_set.ways[2].valid && (cur_read_set.ways[2].pc_tag == read_tag);
+            read_3_eq = cur_read_set.ways[3].valid && (cur_read_set.ways[3].pc_tag == read_tag);
+        end
+
+        // check if cache hit using read set
+        if (read_0_eq || read_1_eq || read_2_eq || read_3_eq) begin
+            cache_hit = 1'b1;
+            cur_read_set.plru[0] = (read_0_eq || read_1_eq);   // set bit to update plru tree
+            if (read_0_eq) begin
+                data_out = (forwarded) ? new_write_set.ways[0] : cur_read_set.ways[0];
+                cur_read_set.plru[1] = 1'b1;    // hit way 0 -> next victim in this half is way 1 (was a flip, which could point back at way 0)
+            end else if (read_1_eq) begin
+                data_out = (forwarded) ? new_write_set.ways[1] : cur_read_set.ways[1];
+                cur_read_set.plru[1] = 1'b0;    // hit way 1 -> next victim in this half is way 0
+            end else if (read_2_eq) begin
+                data_out = (forwarded) ? new_write_set.ways[2] : cur_read_set.ways[2];
+                cur_read_set.plru[2] = 1'b1;    // hit way 2 -> next victim in this half is way 3
+            end else begin
+                data_out = (forwarded) ? new_write_set.ways[3] : cur_read_set.ways[3];
+                cur_read_set.plru[2] = 1'b0;    // hit way 3 -> next victim in this half is way 2
+            end
+        end
+
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            for (int s = 0; s < SETS; s++) begin
-                valid[s] <= '0;
-                plru[s] <= '0;
+        if (!rst_n) begin   // reset all valid to 0 (valid bit technically unused now, but whataever)
+            for (int s = 0; s < BTB_SET_C; s++) begin
+                for (int w = 0; w < BTB_WAYS_C; w++) begin
+                    btb_cache[s].ways[w].valid <= 1'b0;
+                end
+                btb_cache[s].plru <= '0;
             end
-        end else begin
-            valid[write_index] <= next_valid;
-            if (do_write) plru[write_index] <= plru_touch(plru[write_index], write_way);
+        end else if (write_enable || invalidate) begin
+            btb_cache[write_index] <= new_write_set;
+        end else if (cache_hit) begin
+            btb_cache[access_index] <= cur_read_set;
         end
     end
 

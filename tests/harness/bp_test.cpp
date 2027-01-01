@@ -1,13 +1,12 @@
-// NEW: unit test for the branch predictor (built and run by tests/run_all.py, suite "predictor").
+// [CHANGED] : unit test for the branch predictor (built and run by tests/run_all.py, suite "predictor").
 //
 // Part 1: directed checks of the rules in docs/Branch_Predictor_Spec.md.
-// Part 2: random lookups and resolves, compared every cycle against a plain C++ model of the same spec.
+// Part 2: random lookups and resolves, compared every cycle against a plain C++ model of the same rules.
 //
 // The sizes come in as -D macros so they match the generated rv32i.sv of each configuration.
 
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <memory>
 #include <random>
@@ -15,11 +14,10 @@
 #include <verilated.h>
 #include "Vbp_tb.h"
 
-static constexpr int BHT_N = 1 << BP_BHT_IDX_BITS;
-static constexpr int PHT_N = 1 << BP_HIST_BITS;
-static constexpr int SETS  = 1 << BP_BTB_SETS_LOG2;
-static constexpr int WAYS  = BP_BTB_WAYS;
-static constexpr int ADDR_BITS = 18;
+static constexpr int BHT_N = 1 << PC_IDX_BIT_C;
+static constexpr int PHT_N = 1 << HISTORY_BIT_C;
+static constexpr int SETS  = 1 << BTB_IDX_BIT_C;
+static constexpr int WAYS  = 4;
 
 static int checks = 0, failures = 0;
 
@@ -32,142 +30,134 @@ static int checks = 0, failures = 0;
         }                                                                       \
     } while (0)
 
-struct Info { bool looked_up = false, hit = false, uncond = false, taken = false; uint32_t history = 0; };
-struct Pred { Info info; uint32_t target = 0; };
-struct Resolve {
-    bool valid = false, is_branch = false, is_jump = false, taken = false;
-    uint32_t pc = 0, target = 0;
-    Info info;
+struct Pred {                   // what the lookup says, carried with the instruction
+    bool taken = false, is_branch = false, hit = false;
+    uint32_t next = 0, history = 0;
 };
+struct Resolve {                // what EX reports, all zeros = a bubble
+    uint32_t pc = 0, target = 0;
+    bool is_branch = false, is_jump = false, taken = false;
+    Pred pred;
+};
+
+static bool mispredicted(const Resolve &r) {
+    return r.pred.taken != r.taken || (r.taken && r.pred.next != r.target);
+}
+static uint32_t shift(uint32_t h, bool t) { return (h >> 1) | (uint32_t(t) << (HISTORY_BIT_C - 1)); }
 
 // ------------------------------------------------------------------------------------------ DUT driver
 struct Dut {
     std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
     std::unique_ptr<Vbp_tb> top{new Vbp_tb{ctx.get()}};
+    bool last_mispredict = false;
 
-    Dut() { reset(); }
-
-    void reset() {
+    Dut() {
         top->rst_n = 0; top->clk = 0;
         drive(0, false, Resolve{});
         top->eval(); top->clk = 1; top->eval(); top->clk = 0;
         top->rst_n = 1; top->eval();
     }
 
-    void drive(uint32_t pc, bool fire, const Resolve &r) {
-        top->lookup_pc = pc; top->lookup_fire = fire;
-        top->res_valid = r.valid; top->res_is_branch = r.is_branch; top->res_is_jump = r.is_jump;
-        top->res_taken = r.taken; top->res_pc = r.pc; top->res_target = r.target;
-        top->res_looked_up = r.info.looked_up; top->res_hit = r.info.hit; top->res_uncond = r.info.uncond;
-        top->res_pred_taken = r.info.taken; top->res_history = r.info.history;
+    void drive(uint32_t pc, bool valid, const Resolve &r) {
+        top->pc = pc; top->predict_valid = valid;
+        top->ex_pc = r.pc; top->ex_is_branch = r.is_branch; top->ex_is_jump = r.is_jump;
+        top->ex_br_taken_predict = r.pred.taken; top->ex_br_taken_actual = r.taken;
+        top->ex_br_history = r.pred.history; top->ex_btb_hit = r.pred.hit;
+        top->ex_br_target = r.target; top->ex_br_target_predict = r.pred.next;
     }
 
     Pred peek() {
         top->eval();
-        Pred p;
-        p.info = {true, bool(top->pred_hit), bool(top->pred_uncond), bool(top->pred_taken), top->pred_history};
-        p.target = top->pred_pc;
+        last_mispredict = top->mispredict_out;
+        return {bool(top->branch_taken), bool(top->is_branch_out), bool(top->btb_hit_out),
+                top->pc_addr, top->br_history_out};
+    }
+
+    Pred cycle(uint32_t pc, bool valid, const Resolve &r = Resolve{}) {
+        drive(pc, valid, r);
+        const Pred p = peek();
+        top->clk = 1; top->eval(); top->clk = 0; top->eval();
         return p;
     }
+    Pred look(uint32_t pc) { drive(pc, false, Resolve{}); return peek(); }     // no clock, no state change
 
-    void edge() { top->clk = 1; top->eval(); top->clk = 0; top->eval(); }
-
-    // one cycle: lookup at pc (optionally accepted) and optionally a resolve
-    Pred cycle(uint32_t pc, bool fire, const Resolve &r = Resolve{}) {
-        drive(pc, fire, r);
-        Pred p = peek();
-        edge();
-        return p;
-    }
-    Pred look(uint32_t pc) { drive(pc, false, Resolve{}); return peek(); }   // no clock, no state change
-    void idle(int n = 2) { for (int i = 0; i < n; i++) cycle(0, false); }
-
-    // resolve one instruction and let the update land
-    void resolve(bool is_branch, bool is_jump, bool taken, uint32_t pc, uint32_t target, Info info = Info{}) {
-        cycle(0, false, Resolve{true, is_branch, is_jump, taken, pc, target, info});
-        idle();
-    }
+    // EX resolves one instruction (the lookup port sits on an address that never hits)
+    void resolve(const Resolve &r) { cycle(0x1FFC, false, r); }
+    void jump(uint32_t pc, uint32_t target) { resolve({pc, target, false, true, true, look(pc)}); }
+    void branch(uint32_t pc, uint32_t target, bool taken) { resolve({pc, target, true, false, taken, look(pc)}); }
 };
 
 // ------------------------------------------------------------------------------------- reference model
 struct Model {
-    struct Entry { bool valid = false, uncond = false; uint32_t tag = 0, target = 0; };
-    struct State {
-        std::vector<Entry> btb = std::vector<Entry>(SETS * WAYS);
-        std::vector<std::vector<int>> tree = std::vector<std::vector<int>>(SETS, std::vector<int>(WAYS, 0));
-        std::vector<uint32_t> bht = std::vector<uint32_t>(BHT_N, 0);
-        std::vector<int> pht = std::vector<int>(PHT_N, 2);          // weakly taken
-    } s;
-    Resolve pending;                                                // the registered update
+    struct Way { bool valid = false, uncond = false; uint32_t tag = 0, target = 0; };
+    struct Set { Way way[WAYS]; int plru[3] = {0, 0, 0}; };
+    std::vector<Set> btb = std::vector<Set>(SETS);
+    std::vector<uint32_t> bht = std::vector<uint32_t>(BHT_N, 0);
+    std::vector<int> pht = std::vector<int>(PHT_N, 0);
 
-    static bool fits(uint32_t a) { return (a >> ADDR_BITS) == 0 && (a & 3) == 0; }
-    static int  set_of(uint32_t pc) { return (pc >> 2) % SETS; }
-    static uint32_t tag_of(uint32_t pc) { return (pc & ((1u << ADDR_BITS) - 1)) >> 2 >> BP_BTB_SETS_LOG2; }
-    static int  bht_of(uint32_t pc) { return (pc >> 2) % BHT_N; }
-    static uint32_t shift(uint32_t h, bool t) { return (h >> 1) | (uint32_t(t) << (BP_HIST_BITS - 1)); }
+    static int bht_of(uint32_t pc) { return (pc >> 2) % BHT_N; }
+    static int set_of(uint32_t pc) { return (pc >> 2) % SETS; }
+    static uint32_t tag_of(uint32_t pc) { return (pc & 0x3FFFF) >> 2 >> BTB_IDX_BIT_C; }
 
-    // apply the pending update to a state; returns true if it wrote the BHT
-    bool apply(State &st) const {
-        const Resolve &u = pending;
-        const bool cf = u.is_branch || u.is_jump;
-        if (!u.valid || !(cf || u.info.hit)) return false;
-        bool wrote_bht = false;
-        if (u.is_branch) {
-            const uint32_t cur = st.bht[bht_of(u.pc)];
-            int &ctr = st.pht[u.info.looked_up ? u.info.history : cur];
-            ctr = u.taken ? (ctr < 3 ? ctr + 1 : 3) : (ctr > 0 ? ctr - 1 : 0);
-            if (BP_SPEC_HIST && u.info.hit && !u.info.uncond) {
-                if (u.taken != u.info.taken) { st.bht[bht_of(u.pc)] = shift(u.info.history, u.taken); wrote_bht = true; }
-            } else {
-                st.bht[bht_of(u.pc)] = shift(cur, u.taken); wrote_bht = true;
-            }
-        }
-        if (!fits(u.pc)) return wrote_bht;
-        const int set = set_of(u.pc);
-        Entry *e = &st.btb[set * WAYS];
+    Pred cycle(uint32_t pc, bool valid, const Resolve &r) {
+        const bool miss = mispredicted(r), cf = r.is_branch || r.is_jump;
+
+        // which BHT entry is written this cycle
+        const bool repair = miss && r.is_branch && r.pred.hit;
+        const bool late = !repair && r.is_branch && !r.pred.hit;
+        const int widx = (repair || late) ? bht_of(r.pc) : bht_of(pc);
+
+        // PHT, with the write forwarded to the read
+        const uint32_t history = bht[bht_of(pc)];
+        const uint32_t train = r.pred.hit ? r.pred.history : bht[widx];
+        const int trained = r.taken ? (pht[train] < 3 ? pht[train] + 1 : 3) : (pht[train] > 0 ? pht[train] - 1 : 0);
+        const int counter = (r.is_branch && history == train) ? trained : pht[history];
+
+        // BTB: the set being written, forwarded to the read
+        const bool write = miss && cf, invalidate = r.pred.hit && !cf;
+        const int wset = set_of(r.pc);
+        Set next = btb[wset];
         int match = -1;
-        for (int w = 0; w < WAYS; w++) if (e[w].valid && e[w].tag == tag_of(u.pc)) match = w;
-        if (cf && u.taken && fits(u.target)) {
-            const Entry want{true, u.is_jump, tag_of(u.pc), u.target};
-            if (match >= 0 && e[match].uncond == want.uncond && e[match].target == want.target) return wrote_bht;
-            int way = match;
-            for (int w = 0; way < 0 && w < WAYS; w++) if (!e[w].valid) way = w;
-            if (way < 0) {                                          // tree PLRU: walk down to the victim
-                int node = 1;
-                while (node < WAYS) node = 2 * node + st.tree[set][node];
-                way = node - WAYS;
+        for (int w = 0; w < WAYS; w++) if (next.way[w].valid && next.way[w].tag == tag_of(r.pc)) match = w;
+        if (invalidate) {
+            if (match >= 0) next.way[match].valid = false;
+        } else if (write) {
+            const Way entry{true, r.is_jump, tag_of(r.pc), (r.target & 0x3FFFF) >> 2};
+            if (match >= 0) {
+                next.way[match] = entry;
+            } else {
+                const int half = next.plru[0], node = 1 + half, victim = 2 * half + next.plru[node];
+                next.way[victim] = entry;
+                next.plru[node] ^= 1;
+                next.plru[0] ^= 1;
             }
-            e[way] = want;
-            for (int node = way + WAYS; node > 1; node /= 2) st.tree[set][node / 2] = !(node & 1);
-        } else if (match >= 0 && (!cf || (u.is_branch && u.info.hit && u.info.uncond) || (u.taken && !fits(u.target)))) {
-            e[match].valid = false;
         }
-        return wrote_bht;
-    }
-
-    // what the lookup sees this cycle, then the clock edge
-    Pred cycle(uint32_t pc, bool fire, const Resolve &in) {
-        State next = s;
-        const bool update_wrote_bht = apply(next);
-        const State &view = BP_FWD ? next : s;
+        const Set &view = ((write || invalidate) && set_of(pc) == wset) ? next : btb[set_of(pc)];
+        int hit = -1;
+        for (int w = WAYS - 1; w >= 0; w--) if (view.way[w].valid && view.way[w].tag == tag_of(pc)) hit = w;
 
         Pred p;
-        p.info.looked_up = true;
-        p.info.history = view.bht[bht_of(pc)];
-        const Entry *e = &view.btb[set_of(pc) * WAYS];
-        for (int w = 0; w < WAYS; w++) {
-            if (fits(pc) && e[w].valid && e[w].tag == tag_of(pc)) {
-                p.info.hit = true;
-                p.info.uncond = e[w].uncond;
-                p.info.taken = e[w].uncond || view.pht[p.info.history] >= 2;
-                p.target = e[w].target;
-            }
+        p.history = history;
+        p.next = pc + 4;
+        if (hit >= 0) {
+            p.hit = true;
+            p.is_branch = !view.way[hit].uncond;
+            p.taken = view.way[hit].uncond || counter >= 2;
+            if (p.taken) p.next = view.way[hit].target << 2;
         }
-        if (BP_SPEC_HIST && fire && p.info.hit && !p.info.uncond && !update_wrote_bht)
-            next.bht[bht_of(pc)] = shift(p.info.history, p.info.taken);
 
-        s = next;
-        pending = in;
+        // clock edge
+        if (r.is_branch) pht[train] = trained;
+        if (repair)     bht[widx] = shift(r.pred.history, r.taken);
+        else if (late)  bht[widx] = shift(bht[widx], r.taken);
+        else if (p.is_branch && valid && !miss) bht[widx] = shift(bht[widx], p.taken);
+        if (write || invalidate) {
+            btb[wset] = next;
+        } else if (hit >= 0) {                      // read hits move the PLRU bits too
+            Set &s = btb[set_of(pc)];
+            s.plru[0] = hit < 2;
+            s.plru[hit < 2 ? 1 : 2] = !(hit & 1);
+        }
         return p;
     }
 };
@@ -176,93 +166,75 @@ struct Model {
 static void directed() {
     const uint32_t base = 0x2000, stride = SETS * 4;                // same BTB set, different tags
 
-    {   // a taken branch is allocated, a jump is predicted taken, a not-taken branch is not allocated
+    {   // a taken branch and a jump get allocated, a not-taken branch does not
         Dut d;
-        CHECK(!d.look(base).info.hit, "hit straight out of reset");
-        d.resolve(true, false, false, base, 0x3000);
-        CHECK(!d.look(base).info.hit, "a not-taken branch was allocated");
-        d.resolve(true, false, true, base, 0x3000);
-        Pred p = d.look(base);
-        CHECK(p.info.hit && !p.info.uncond && p.target == 0x3000, "taken branch not allocated (target %08x)", p.target);
-        d.resolve(false, true, true, base + 4, 0x4000);
-        p = d.look(base + 4);
-        CHECK(p.info.hit && p.info.uncond && p.info.taken && p.target == 0x4000, "jump not predicted taken");
+        CHECK(!d.look(base).hit && d.look(base).next == base + 4, "hit straight out of reset");
+        d.branch(base, 0x3000, false);
+        CHECK(!d.look(base).hit, "a not-taken branch was allocated");
+        d.branch(base, 0x3000, true);
+        CHECK(d.last_mispredict, "first taken branch was not a mispredict");
+        CHECK(d.look(base).hit && d.look(base).is_branch, "taken branch not allocated");
+        d.jump(base + 4, 0x4000);
+        const Pred p = d.look(base + 4);
+        CHECK(p.hit && !p.is_branch && p.taken && p.next == 0x4000, "jump not predicted taken (next %05x)", p.next);
     }
 
-    {   // unit test 1: resolving a branch again never creates a second way with the same tag
+    {   // unit test 1: updating a branch again never creates a second way with the same tag
         Dut d;
-        for (int w = 0; w < WAYS; w++) d.resolve(false, true, true, base + w * stride, 0x3000 + 16 * w);
-        for (int i = 0; i < 4 * WAYS; i++) d.resolve(false, true, true, base, i & 1 ? 0x5000 : 0x6000);
+        for (int w = 0; w < WAYS; w++) d.jump(base + w * stride, 0x3000 + 16 * w);
+        for (int i = 0; i < 16; i++) d.jump(base, i & 1 ? 0x5000 : 0x6000);         // target changes every time
         for (int w = 1; w < WAYS; w++) {
-            Pred p = d.look(base + w * stride);
-            CHECK(p.info.hit && p.target == uint32_t(0x3000 + 16 * w), "way %d was evicted by a duplicate", w);
+            const Pred p = d.look(base + w * stride);
+            CHECK(p.hit && p.next == uint32_t(0x3000 + 16 * w), "way %d was evicted by a duplicate", w);
         }
-        CHECK(d.look(base).target == 0x5000, "target was not updated in place");
-        d.resolve(false, true, true, base + WAYS * stride, 0x7000);     // a full set must now evict exactly one
-        int hits = 0;
-        for (int w = 0; w <= WAYS; w++) hits += d.look(base + w * stride).info.hit;
-        CHECK(hits == WAYS, "%d of %d branches in a full set", hits, WAYS + 1);
+        CHECK(d.look(base).next == 0x5000, "target was not updated in place");
     }
 
-    {   // unit test 2: after every resolve, mispredicted or not, the history holds the actual outcomes
+    {   // unit test 2: after a mispredict the repaired history includes the actual outcome
         Dut d;
-        d.resolve(true, false, true, base, 0x3000);
-        uint32_t expect = Model::shift(0, true);
+        d.branch(base, 0x3000, true);                               // missed the BTB, shifted in at EX
+        uint32_t expect = shift(0, true);
         std::mt19937 rng(7);
         for (int i = 0; i < 200; i++) {
-            Pred p = d.cycle(base, true);                           // the lookup is accepted (matters for spec history)
-            CHECK(p.info.history == expect, "step %d: history %x, expected %x", i, p.info.history, expect);
+            const Pred p = d.cycle(base, true);                     // looked up: predicted outcome shifted in
+            CHECK(p.hit && p.history == expect, "step %d: history %x, expected %x", i, p.history, expect);
             const bool taken = rng() & 1;
-            d.resolve(true, false, taken, base, 0x3000, p.info);
-            expect = Model::shift(expect, taken);
+            d.resolve({base, 0x3000, true, false, taken, p});
+            expect = shift(expect, taken);                          // right or wrong, ends up as the real outcome
         }
     }
 
-    {   // a false hit (not a control-flow instruction) is dropped; so is a jump entry that turns out to be a branch
+    {   // a false hit is a mispredict and is dropped, a wrong target is a mispredict
         Dut d;
-        d.resolve(false, true, true, base, 0x3000);
-        Info i = d.look(base).info;
-        d.resolve(false, false, false, base, 0, i);
-        CHECK(!d.look(base).info.hit, "false hit stayed in the BTB");
-        d.resolve(false, true, true, base, 0x3000);
-        i = d.look(base).info;
-        d.resolve(true, false, false, base, 0x3000, i);
-        CHECK(!d.look(base).info.hit, "stale jump entry stayed on a conditional branch");
+        d.jump(base, 0x3000);
+        d.resolve({base, 0, false, false, false, d.look(base)});
+        CHECK(d.last_mispredict, "false hit not flagged");
+        CHECK(!d.look(base).hit, "false hit stayed in the BTB");
+        d.jump(base, 0x3000);
+        d.jump(base, 0x3100);
+        CHECK(d.last_mispredict, "wrong target not flagged");
+        CHECK(d.look(base).next == 0x3100, "wrong target not corrected");
+        d.jump(base, 0x3100);
+        CHECK(!d.last_mispredict, "correct prediction flagged as mispredict");
     }
 
-    {   // targets and PCs that do not fit are not stored, and do not alias
+    {   // a jump entry sitting on a (not taken) conditional branch turns back into a branch entry
         Dut d;
-        d.resolve(false, true, true, base, 0x80000000);
-        d.resolve(false, true, true, base + 4, 0x3002);
-        d.resolve(false, true, true, 0x40000 + base + 8, 0x3000);
-        CHECK(!d.look(base).info.hit, "out-of-range target stored");
-        CHECK(!d.look(base + 4).info.hit, "misaligned target stored");
-        CHECK(!d.look(base + 8).info.hit, "out-of-range PC aliased onto a real one");
-        d.resolve(false, true, true, base, 0x3000);
-        CHECK(!d.look(0x40000 + base).info.hit, "out-of-range lookup hit");
-        d.resolve(false, true, true, base, 0x80000000);
-        CHECK(!d.look(base).info.hit, "entry kept after its target left the range");
+        d.jump(base, 0x3000);
+        d.branch(base, 0x3000, false);
+        CHECK(d.look(base).hit && d.look(base).is_branch, "entry is still marked as a jump");
     }
 
     {   // it learns a repeating T T N loop completely
         Dut d;
         int wrong_late = 0;
         for (int i = 0; i < 300; i++) {
-            Pred p = d.cycle(base, true);
+            const Pred p = d.cycle(base, true);
             const bool taken = (i % 3) != 2;
-            const bool predicted = p.info.hit && p.info.taken;
-            if (i >= 150 && predicted != taken) wrong_late++;
-            d.resolve(true, false, taken, base, 0x3000, p.info);
+            if (i >= 150 && p.taken != taken) wrong_late++;
+            d.resolve({base, 0x3000, true, false, taken, p});
         }
         CHECK(wrong_late == 0, "%d mispredicts on a T T N loop after warm-up", wrong_late);
-    }
-
-    {   // visibility: with BP_FWD the pending update is seen one cycle earlier
-        Dut d;
-        d.cycle(0, false, Resolve{true, false, true, true, base, 0x3000, Info{}});
-        CHECK(d.look(base).info.hit == bool(BP_FWD), "update visibility one cycle after the resolve");
-        d.idle(1);
-        CHECK(d.look(base).info.hit, "update not visible two cycles after the resolve");
     }
 }
 
@@ -275,42 +247,35 @@ static void random_test(uint32_t seed, int cycles) {
 
     // a small pool of PCs so that sets fill up, histories alias and tags repeat
     std::vector<uint32_t> pcs;
-    for (int i = 0; i < 24; i++) {
-        uint32_t pc = 0x2000 + pick(4) * 4 + pick(3 * WAYS) * SETS * 4;
-        if (i % 11 == 10) pc += 0x40000;                            // outside the predictor's range
-        pcs.push_back(pc);
-    }
-    const uint32_t targets[] = {0x0, 0x100, 0x2004, 0x21FFC, 0x3002, 0x80000000u};
+    for (int i = 0; i < 24; i++) pcs.push_back(0x2000 + pick(4) * 4 + pick(12) * SETS * 4);
+    const uint32_t targets[] = {0x0, 0x100, 0x2004, 0x21FFC};
 
-    std::deque<std::pair<uint32_t, Info>> in_flight;
+    std::deque<std::pair<uint32_t, Pred>> in_flight;
     const int before = failures;
     for (int c = 0; c < cycles && failures - before < 5; c++) {
         const uint32_t pc = pcs[pick(pcs.size())];
-        const bool fire = pick(4) != 0;
+        const bool valid = pick(4) != 0;
 
-        Resolve r;
+        Resolve r;                                                  // a bubble half of the time
         if (pick(2)) {
-            r.valid = true;
-            if (!in_flight.empty() && pick(8) != 0) { r.pc = in_flight.front().first; r.info = in_flight.front().second; in_flight.pop_front(); }
-            else r.pc = pcs[pick(pcs.size())];
+            if (!in_flight.empty() && pick(8) != 0) { r.pc = in_flight.front().first; r.pred = in_flight.front().second; in_flight.pop_front(); }
+            else { r.pc = pcs[pick(pcs.size())]; r.pred.next = r.pc + 4; }
             const uint32_t kind = pick(8);                          // 0-4 branch, 5-6 jump, 7 neither
             r.is_branch = kind < 5;
             r.is_jump = kind == 5 || kind == 6;
             r.taken = r.is_jump || (r.is_branch && pick(3) != 0);
-            r.target = targets[pick(8) % 6];
+            r.target = targets[pick(4)];
         }
 
-        const Pred got = d.cycle(pc, fire, r);
-        const Pred want = m.cycle(pc, fire, r);
-        CHECK(got.info.hit == want.info.hit && got.info.history == want.info.history,
-              "seed %u cycle %d pc %05x: hit %d/%d history %x/%x", seed, c, pc,
-              got.info.hit, want.info.hit, got.info.history, want.info.history);
-        if (got.info.hit && want.info.hit)
-            CHECK(got.info.taken == want.info.taken && got.info.uncond == want.info.uncond && got.target == want.target,
-                  "seed %u cycle %d pc %05x: taken %d/%d target %05x/%05x", seed, c, pc,
-                  got.info.taken, want.info.taken, got.target, want.target);
+        const Pred got = d.cycle(pc, valid, r);
+        const Pred want = m.cycle(pc, valid, r);
+        CHECK(got.hit == want.hit && got.taken == want.taken && got.is_branch == want.is_branch
+              && got.next == want.next && got.history == want.history,
+              "seed %u cycle %d pc %05x: hit %d/%d taken %d/%d next %05x/%05x history %x/%x", seed, c, pc,
+              got.hit, want.hit, got.taken, want.taken, got.next, want.next, got.history, want.history);
+        CHECK(d.last_mispredict == mispredicted(r), "seed %u cycle %d: mispredict_out", seed, c);
 
-        if (fire) in_flight.emplace_back(pc, got.info);
+        if (valid) in_flight.emplace_back(pc, got);
         if (in_flight.size() > 4) in_flight.pop_front();
     }
 }

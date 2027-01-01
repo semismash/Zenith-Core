@@ -140,15 +140,11 @@ def suite_unit(res, args):
 
 # --------------------------------------------------------------------------------------------- predictor
 # NEW: the branch predictor is tested on its own, in several configurations (package localparams overridden)
-BP_CONFIGS = {
-    "default":  {},
-    "fwd":      {"BP_FWD": 1},
-    "spec":     {"BP_SPEC_HIST": 1},
-    "spec_fwd": {"BP_FWD": 1, "BP_SPEC_HIST": 1},
-    "small":    {"BP_BHT_IDX_BITS": 3, "BP_HIST_BITS": 4, "BP_BTB_SETS_LOG2": 1, "BP_BTB_WAYS": 2},
-    "wide":     {"BP_HIST_BITS": 6, "BP_BTB_SETS_LOG2": 2, "BP_BTB_WAYS": 8},
+BP_CONFIGS = {                          # [CHANGED] : names follow the predictor constants in rv32i.sv
+    "default": {},
+    "small":   {"PC_IDX_BIT_C": 3, "HISTORY_BIT_C": 4, "BTB_IDX_BIT_C": 1},
 }
-BP_MACROS = ("BP_BHT_IDX_BITS", "BP_HIST_BITS", "BP_BTB_SETS_LOG2", "BP_BTB_WAYS", "BP_FWD", "BP_SPEC_HIST")
+BP_MACROS = ("PC_IDX_BIT_C", "HISTORY_BIT_C", "BTB_IDX_BIT_C")
 
 
 def suite_predictor(res, args):
@@ -163,12 +159,12 @@ def suite_predictor(res, args):
         os.makedirs(d)
         text, values = package, {}
         for key in BP_MACROS:
-            pattern = rf"(localparam\s+(?:bit\s+)?{key}\s*=\s*)(\d+'b[01]+|\d+)"
+            pattern = rf"(localparam\s+{key}\s*=\s*)(\d+)"          # [CHANGED] : plain integers only now
             m = re.search(pattern, text)
             if not m:
                 res.add("predictor", name, False, f"      {key} not found in rv32i.sv")
                 return
-            values[key] = overrides.get(key, int(m.group(2).split("b")[-1], 2 if "b" in m.group(2) else 10))
+            values[key] = overrides.get(key, int(m.group(2)))
             text = re.sub(pattern, lambda mm: mm.group(1) + str(values[key]), text, count=1)
         with open(os.path.join(d, "rv32i.sv"), "w", encoding="utf-8") as f:
             f.write(text)

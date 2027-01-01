@@ -1,60 +1,53 @@
-// NEW: flat-port wrapper around branch_predictor for tests/harness/bp_test.cpp (the C++ side never unpacks BPInfo).
+// [CHANGED] : wrapper around branch_predictor for tests/harness/bp_test.cpp (plain Word/logic ports, and unused
+//             inputs tied off). Not part of the CPU.
 
 module bp_tb import rv32i::*; (
     input logic clk,
     input logic rst_n,
     // lookup
-    input Word lookup_pc,
-    input logic lookup_fire,
-    output logic pred_hit,
-    output logic pred_uncond,
-    output logic pred_taken,
-    output Word pred_pc,
-    output Word pred_history,
+    input Word pc,
+    input logic predict_valid,
+    output logic branch_taken,
+    output Word pc_addr,
+    output logic is_branch_out,
+    output logic btb_hit_out,
+    output Word br_history_out,
     // resolve
-    input logic res_valid,
-    input logic res_is_branch,
-    input logic res_is_jump,
-    input logic res_taken,
-    input Word res_pc,
-    input Word res_target,
-    input logic res_looked_up,
-    input logic res_hit,
-    input logic res_uncond,
-    input logic res_pred_taken,
-    input Word res_history
+    input Word ex_pc,
+    input logic ex_is_branch,
+    input logic ex_is_jump,
+    input logic ex_br_taken_predict,
+    input logic ex_br_taken_actual,
+    input Word ex_br_history,
+    input logic ex_btb_hit,
+    input Word ex_br_target,
+    input Word ex_br_target_predict,
+    output logic mispredict_out
 );
 
-    BPInfo pred_info, res_info;
-
-    assign res_info = '{
-        looked_up:   res_looked_up,
-        hit:         res_hit,
-        uncond:      res_uncond,
-        taken:       res_pred_taken,
-        target_addr: '0,
-        history:     res_history[BP_HIST_BITS-1:0]
-    };
-
-    assign pred_hit     = pred_info.hit;
-    assign pred_uncond  = pred_info.uncond;
-    assign pred_taken   = pred_info.taken;
-    assign pred_history = Word'(pred_info.history);
+    BranchHistory history;
+    assign br_history_out = Word'(history);
 
     branch_predictor u_dut (
-        .clk           (clk),
-        .rst_n         (rst_n),
-        .lookup_pc     (lookup_pc),
-        .lookup_fire   (lookup_fire),
-        .res_valid     (res_valid),
-        .res_is_branch (res_is_branch),
-        .res_is_jump   (res_is_jump),
-        .res_taken     (res_taken),
-        .res_pc        (res_pc),
-        .res_target    (res_target),
-        .res_info      (res_info),
-        .pred_info     (pred_info),
-        .pred_pc       (pred_pc)
+        .clk                  (clk),
+        .rst_n                (rst_n),
+        .pc                   (pc),
+        .ex_pc                (ex_pc),
+        .ex_is_branch         (ex_is_branch),
+        .ex_is_jump           (ex_is_jump),
+        .ex_br_taken_predict  (ex_br_taken_predict),
+        .ex_br_taken_actual   (ex_br_taken_actual),
+        .ex_br_history        (ex_br_history[HISTORY_BIT_C-1:0]),
+        .ex_btb_hit           (ex_btb_hit),
+        .ex_br_target         (ex_br_target),
+        .ex_br_target_predict (ex_br_target_predict),
+        .predict_valid        (predict_valid),
+        .branch_taken         (branch_taken),
+        .pc_addr              (pc_addr),
+        .is_branch_out        (is_branch_out),
+        .br_history_out       (history),
+        .btb_hit_out          (btb_hit_out),
+        .mispredict_out       (mispredict_out)
     );
 
 endmodule
