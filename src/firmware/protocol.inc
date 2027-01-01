@@ -56,6 +56,8 @@
     .equ META_PARAM_STLCNT,  0x02
     .equ META_PARAM_LSECNT,  0x03
     .equ META_PARAM_BRFCNT,  0x04
+    .equ META_PARAM_BRCCNT,  0x05
+    .equ META_PARAM_MPRCNT,  0x06
 .equ FB_META_DISP,   0x7D   # telemetry status display guard byte
 .equ FB_REG_DISP,    0x75   # GPR dump guard byte (sent before x1 and after x31)
 .equ FB_META_FNSH,   0x7F

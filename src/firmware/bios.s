@@ -13,7 +13,7 @@
 .equ UART_TXD_OFFSET,   0x8                         # 0x8000_0008
 .equ PROGRAM_START,     0x2000                      # RAM/program space now starts after the 8 KiB ROM # program entry point
 .equ RAM_SIZE,          0x20000                     # 128 KiB RAM (matches size of RAM)
-.equ PROGRAM_TOP,       0x21000                     # changed to 0x20000 # program top address, everything above that is reserved by BIOS
+.equ PROGRAM_TOP,       0x21000                     # program top address, everything above that is reserved by BIOS
 .equ RAM_TOP,           PROGRAM_START + RAM_SIZE    # 0x22000 # PROGRAM_START + RAM_SIZE, top of stack grows down from here, (0x21000)
 
 .equ ROM_START,         0x0
@@ -27,6 +27,8 @@
 .equ ADDR_META_STALL,       0x80001008
 .equ ADDR_META_L_USE,       0x8000100C
 .equ ADDR_META_BR_FLUSH,    0x80001010
+.equ ADDR_META_BR_CNT,      0x80001018          # conditional branches resolved
+.equ ADDR_META_MISPR_CNT,   0x8000101C          # mispredictions among those branches
 
 .equ BIOS_STACK_SIZE,   64                          # 64 bytes allocated for BIOS
 .equ MSG_ECHO_BUF,      0x21800                     # was 0x20800 # dedicated 256-byte destination buffer for msg_echo's gets() call, separate from the PROGRAM_TOP+0x0-0xF register-save scratch
@@ -762,7 +764,7 @@ telemetry:  # while writing this function, one half of me was sleepy and the oth
 telemetry_status:    # implements the `status --telemetry` display; replies with each live counter value read straight from its MMIO address
     li      a6, BIOSST_META         # reuse the telemetry display state code
     call    update_state            # update state
-    li      t0, ADDR_META_CONTROL   # freeze the counters (w/ enable=0) so all four values below come from the same instant
+    li      t0, ADDR_META_CONTROL   # freeze the counters (w/ enable=0) so all values below come from the same instant
     sb      x0, 0(t0)
 
     li      a0, FB_META_DISP        # opening guard byte
@@ -795,6 +797,18 @@ telemetry_status:    # implements the `status --telemetry` display; replies with
     li      a0, META_PARAM_BRFCNT   # branch-flush count
     tx
     li      t0, ADDR_META_BR_FLUSH
+    lw      a0, 0(t0)
+    call    send_word
+
+    li      a0, META_PARAM_BRCCNT   #  conditional branch count
+    tx
+    li      t0, ADDR_META_BR_CNT
+    lw      a0, 0(t0)
+    call    send_word
+
+    li      a0, META_PARAM_MPRCNT   # branch mispredict count
+    tx
+    li      t0, ADDR_META_MISPR_CNT
     lw      a0, 0(t0)
     call    send_word
 
