@@ -167,7 +167,7 @@ module branch_predictor (
         .write_enable    (btb_write_en),
         .write_index     (btb_write_index),
         .write_tag       (btb_write_tag),
-        .write_tgt       (btb_write_gt),
+        .write_tgt       (btb_write_tgt),
         .write_uncond    (ex_is_jump),
         .invalidate      (btb_invalidate),
         // OUTPUTS:
