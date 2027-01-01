@@ -17,7 +17,8 @@ namespace commands {
     };
 
     enum class TelemetryParam {
-        Cycles, Instr, Stall, StallPcnt, Cpi, LoadUseStall, BranchFlush
+        Cycles, Instr, Stall, StallPcnt, Cpi, LoadUseStall, BranchFlush,
+        BranchCount, Mispredict, BranchAcc
     };
 
     // commands list:

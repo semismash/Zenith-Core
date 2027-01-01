@@ -137,14 +137,17 @@
 **Status algorithm:**
 - Host sends `0x7D` to request the telemetry counters
 - BIOS responds with `0x7D` (guard), then for each of the following `[parameter byte, 4-byte value]` in this order, and finally `0x7D` again:
+  - `0x00` Clock Cycle Count
   - `0x01` Instruction Count
   - `0x02` Stall Count
   - `0x03` Load-use Stall Count
   - `0x04` Branch-flush Count
+  - `0x05` Branch Count (conditional branches only)
+  - `0x06` Branch Mispredict Count (conditional branches only)
 
-> **NOTE:** Counting is paused while the four counters are read out and restored afterwards, so all four values are from the same instant.
+> **NOTE:** Counting is paused while the counters are read out and restored afterwards, so all values are from the same instant.
 
-> **NOTE:** All telemetry settings are off after every BIOS reset. The clock cycle counter (`0x00`) is part of the defined parameters but is not currently transmitted by the BIOS.
+> **NOTE:** All telemetry settings are off after every BIOS reset.
 
 ### 6. Device Data
 > Primary function is to provide information about the device (hardcoded in the ROM)
@@ -294,11 +297,13 @@ Options to be able to be configured:
 - `0x5F` - Self-test finished
 - `0x70`, `0x71`, `0x72` - Telemetry settings reply (each followed by `0x00`/`0x01`)
 - `0x7D` - Telemetry Status Display (start and end guard)
-    - `0x00` - Clock Cycles *(defined, not currently sent)*
+    - `0x00` - Clock Cycle Count
     - `0x01` - Instruction Count
     - `0x02` - Stall Count
     - `0x03` - Load-use Stall Count
     - `0x04` - Branch-flush Count
+    - `0x05` - Branch Count
+    - `0x06` - Branch Mispredict Count
 - `0x75` - Register Display (start and end guard)
 - `0xAB` - Connection Valid (SYN-ACK)
 - `0xCA` - Program Load Complete (sent once after every completed load, before any verify read-back)
@@ -495,12 +500,11 @@ Response timeouts are additionally scaled with the expected transfer size (dump,
 - Bytes sent while the BIOS is idle are interpreted by the BIOS as commands, which is useful for testing its error handling.
 - The `--interval` flag specifies the intervals between the byte transmissions in terms of 10 baud ticks (for example, an interval of 3 would mean one byte transmission every 30 baud ticks).
 
-### `status -r [-t | --telemetry=[instr, stall, stallpcnt, loaduse, brflush]]`
+### `status -r [-t | --telemetry=[cycles, instr, stall, stallpcnt, cpi, loaduse, brflush, brcount, mispred, bracc]]`
 - Gets status about the CPU and its recorded data.
 - *(NOTE: REMOVED FOR THE CURRENT VERSION SO IGNORE)* The `-r` flag gives the stored register data about the CPU. The BIOS has no request byte for this, the GPRs are only sent once after a program completes when it was loaded with `--register=true` (see Register Display).
 - The `-t` flag gives the currently stored telemetry data of the CPU (request byte `0x7D`). Alternatively, the `--telemetry` flag can be used to fetch specified metrics about CPI.
-- **NOTE:** `cpi` and `stallpcnt` are derived values computed client-side by the CLI from the raw telemetry metrics reported by the BIOS — they are not raw BIOS telemetry codes themselves. `cpi` is to be implemented in a later version when `cycles` is implemented. `stallpcnt` is the stall count divided by the instruction count, times 100 (stalls per 100 instructions).
-- **NOTE (TBD):** The BIOS does not currently send the clock cycle count, so `cycles` (and anything derived from it) can't be filled from BIOS data yet.
+- **NOTE:** `cpi`, `stallpcnt` and `bracc` are derived values computed client-side by the CLI from the raw telemetry metrics reported by the BIOS — they are not raw BIOS telemetry codes themselves. `cpi` is the cycle count divided by the instruction count. `stallpcnt` is the stall count divided by the instruction count, times 100 (stalls per 100 instructions). `bracc` is the percentage of conditional branches that were predicted correctly.
 
 ### `selftest`
 - Performs a voluntary self test of the CPU once again to verify functionality. Please note that this will clear registers and overwrite program space, which may corrupt loaded programs.

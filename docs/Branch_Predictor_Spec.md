@@ -161,6 +161,16 @@ Addresses are stored up to `ADDR_BIT_C` = 18 bits (`$clog2(RAM_END)`), since no 
 The BHT has one write port: a repair, or the shift of a branch that missed the BTB, beats a lookup's shift in the same
 cycle.
 
+**Update timing:** the decisions above are made while the instruction is in EX, registered, and written into the BHT,
+PHT and BTB on the next cycle. The branch outcome arrives too late in the cycle to also travel through the tables.
+
+- `mispredict_out` is not delayed, so the redirect and its penalty are unchanged.
+- The speculative history shift of a lookup is delayed by a cycle in the same way.
+- The PHT and BTB forwarding paths now run from the registered write into the lookup of the cycle it is written in. A
+  lookup in the same cycle as EX resolves does not see that result yet.
+- The BHT has no forwarding, so looking up the same PC in two consecutive cycles (a branch to itself) sees the history
+  without the first shift.
+
 Known limits, affecting accuracy only: a shift that loses that port is not replayed, and wrong-path shifts are only
 undone for the entry being repaired.
 
@@ -229,7 +239,7 @@ Points to keep in mind:
 - Which fetch requests get looked up (sequential path only, or redirect targets too) is still open.
 - `fetch.sv` allows two requests in flight. Those issued before a predicted-taken redirect are still on the right path
   and must not be marked stale.
-- The forwarding paths run from EX results into the lookup in the same cycle. If 50 MHz fails, look there first; the
+- Table writes are registered (section 4) because writing and forwarding in the EX cycle did not meet 50 MHz. The
   fallback is a lower clock.
 
 ## 9. Changes from riscVia
@@ -241,6 +251,7 @@ Points to keep in mind:
 | 256 BTB sets, 53-bit entries (30-bit target, 22-bit tag) | 32 sets, 29-bit entries (16-bit target, 11-bit tag) |
 | Every write takes a new way | A tag already in the set is updated in place |
 | No invalidation | False hits are invalidated |
+| Tables written in the EX cycle | Written one cycle later |
 | History repair restores the old history | Old history plus the actual outcome |
 | Every branch shifts its history at lookup | Only BTB hits do; a miss shifts at EX |
 

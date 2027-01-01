@@ -17,7 +17,7 @@ namespace client_mod {
         inline constexpr uint32_t PROGRESS_STEP = 1024;
         inline constexpr size_t POST_PAIR_BYTES = 12;
         inline constexpr size_t TELE_QUERY_BYTES = 6;
-        inline constexpr size_t TELE_STATUS_BYTES = 25;    // 5 params (cycles, instr, stall, load-use, branch flush), 5 bytes each
+        inline constexpr size_t TELE_STATUS_BYTES = 35;    // 7 params (cycles, instr, stall, load-use, branch flush, branches, mispredicts), 5 bytes each
         inline constexpr size_t REG_FRAME_BYTES = 31 * 5 + 1;   // after the opening 0x75, includes the closing 0x75
         inline constexpr auto MAX_READ_WAIT = std::chrono::milliseconds{50};
 
@@ -460,7 +460,7 @@ namespace client_mod {
             case Stage::TeleStatusBody:
                 data_buf.push_back(byte);
                 if (data_buf.size() == TELE_STATUS_BYTES) {
-                    for (size_t i{0}; i < 5; ++i) {
+                    for (size_t i{0}; i < TELE_STATUS_BYTES / 5; ++i) {
                         const auto param = data_buf[i * 5];
                         const auto value = le32(&data_buf[i * 5 + 1]);
                         switch (param) {
@@ -469,6 +469,8 @@ namespace client_mod {
                             case META_PARAM_STLCNT: counters.stall = value; break;
                             case META_PARAM_LSECNT: counters.load_use = value; break;
                             case META_PARAM_BRFCNT: counters.branch_flush = value; break;
+                            case META_PARAM_BRCCNT: counters.br_count = value; break;
+                            case META_PARAM_MPRCNT: counters.mispred_count = value; break;
                             default:
                                 protocol_mismatch(param, ev, now);
                                 return true;

@@ -53,8 +53,8 @@
 /* ------------------------------------------------------------------------------------------------ assembly stubs
  * int z_uart_rx(uint8_t *byte, uint32_t timeout)
  *     Polls the UART until a byte arrives, stores it in *byte and returns 0. Returns -1 if `timeout` ran out first
- *     (*byte untouched). `timeout` counts approximate CPU cycles of polling (one failed poll is Z_POLL_CYCLES, see
- *     uart.S): 0 selects Z_UART_DEFAULT_TIMEOUT, Z_UART_FOREVER never times out.
+ *     (*byte untouched). `timeout` is in CPU cycles, measured with the hardware timer
+ *     at 0x80001020: 0 selects Z_UART_DEFAULT_TIMEOUT, Z_UART_FOREVER never times out.
  *     The UART has no receive FIFO: a second byte that arrives before the first was read overwrites it, so a
  *     program has to call this at least once per byte time (about 800 cycles at 625000 baud and 50 MHz).
  *

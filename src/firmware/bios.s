@@ -1,16 +1,16 @@
 # BIOS specific constant declarations
 .equ CPU_CLOCK_HZ,      50000000                    # NEW: was 10000000. core clock, the timeouts and the H3 cooldown are derived from it (same value as dd_clk)
 .equ UART_BAUD_RATE,    625000                      # UART baud rate, used to size the cooldown window in byte-times (same value as dd_baud)
-.equ UART_POLL_CYCLES,  10                          # PLACEHOLDER (review later): clock cycles one pass of the uart_rx wait loop takes; measure in sim and adjust
 .ifndef TIMEOUT_DIV
 .equ TIMEOUT_DIV, 1                                 # 1 = real timeouts (FPGA)
 .endif
 .equ CLOCK_SCALE,               (CPU_CLOCK_HZ / 10000000)                                       # NEW: the two timeouts below were sized at 10 MHz, this keeps their wall-clock time at any clock
-.equ DEFAULT_TIMEOUT_CYCLE,     ((0x4000000 * CLOCK_SCALE) / (UART_POLL_CYCLES * TIMEOUT_DIV))   # NEW: x CLOCK_SCALE (~6.7 s)
-.equ CONNECTION_TIMEOUT_CYCLES, ((0x8F00000 * CLOCK_SCALE) / (UART_POLL_CYCLES * TIMEOUT_DIV))   # NEW: x CLOCK_SCALE (~15 s)
+.equ DEFAULT_TIMEOUT_CYCLE,     ((0x4000000 * CLOCK_SCALE) / TIMEOUT_DIV)   # NEW: x CLOCK_SCALE (~6.7 s), in timer cycles
+.equ CONNECTION_TIMEOUT_CYCLES, ((0x8F00000 * CLOCK_SCALE) / TIMEOUT_DIV)   # NEW: x CLOCK_SCALE (~15 s), in timer cycles
 .equ UART_STATUS,       0x80000000                  # 0x8000_0000
 .equ UART_RXD_OFFSET,   0x4                         # 0x8000_0004
 .equ UART_TXD_OFFSET,   0x8                         # 0x8000_0008
+.equ TIMER_ADDR,        0x80001020                  # free-running cycle counter, used for all timeouts
 .equ PROGRAM_START,     0x2000                      # RAM/program space now starts after the 8 KiB ROM # program entry point
 .equ RAM_SIZE,          0x20000                     # 128 KiB RAM (matches size of RAM)
 .equ PROGRAM_TOP,       0x21000                     # program top address, everything above that is reserved by BIOS
@@ -35,7 +35,7 @@
 .equ REG_DUMP_BUF,      0x21900                     # was 0x20900 # 124-byte (31 word) scratch buffer for jump_back_reg_disp's x1-x31 dump, placed right after MSG_ECHO_BUF
 .equ MSG_ECHO_BUF_SIZE, 256                         # size of MSG_ECHO_BUF, gets() rejects anything longer
 .equ DRAIN_QUIET_BYTES, 5                           # cooldown after an error: RX must stay quiet this many byte-times
-.equ DRAIN_QUIET_ITER,  ((DRAIN_QUIET_BYTES * 10 * (CPU_CLOCK_HZ / UART_BAUD_RATE)) / UART_POLL_CYCLES) # same window in loop passes (10 bits per byte)
+.equ DRAIN_QUIET_CYCLES, (DRAIN_QUIET_BYTES * 10 * (CPU_CLOCK_HZ / UART_BAUD_RATE)) # same window in timer cycles (10 bits per byte)
 .equ PRG_TAIL_BYTES,    8                           # every loaded program gets a 2-word lui+jalr jump-back tail
 .equ PRG_VALID_BIT,     0x00002000                  # Ns10 bit 13: valid program load
 
@@ -1281,16 +1281,22 @@ tail_regdisp:
 # further up. uart_rx/uart_tx are now leaf functions entered via the rx/tx macros (t6 as link
 # register, not ra), so every function that calls them keeps its own ra intact.
 
-uart_rx:    # in: a4 = custom timeout (0 = default), a7 = 1 to suppress the timeout error in idle | out: a0 = byte | clobbers t5, t6
-    li      t5, DEFAULT_TIMEOUT_CYCLE
-    beqz    a4, 1f          # a4 is custom timeout parameter, if its already zeroed out, then use default (jump to 1 directly)
-    mv      t5, a4
+uart_rx:    # in: a4 = custom timeout in cycles (0 = default), a7 = 1 to suppress the timeout error in idle | out: a0 = byte | clobbers t5, t6
+    bnez    a4, 1f          # a4 is custom timeout parameter, if its zeroed out, then use default
+    li      a4, DEFAULT_TIMEOUT_CYCLE
 1:
+    li      t5, TIMER_ADDR
+    lw      t5, 0(t5)       # t5 = start time
+2:
     lbu     a0, 0(s1)       # load UART status byte
-    addi    t5, t5, -1      # decrement timeout checker
-    beqz    t5, timeout_handler
     andi    a0, a0, 0x01    # mask only bit 1 (RX VALID)
-    beqz    a0, 1b          # loop back while uart status is 0 (not yet valid)
+    bnez    a0, 3f          # a byte is ready
+    li      a0, TIMER_ADDR
+    lw      a0, 0(a0)
+    sub     a0, a0, t5      # elapsed cycles
+    bltu    a0, a4, 2b      # keep polling until the timeout has passed
+    j       timeout_handler
+3:
     lbu     a0, 4(s1)       # load data byte once status is nonzero (valid byte ready)
     li      a4, 0           # clear a4 to default value again, a4 must be explicitly set when its to be called
     li      a5, 0
@@ -1506,16 +1512,21 @@ rx_cooldown:
     lbu     t5, 0(s1)
     andi    t5, t5, 0x02                # tx busy
     bnez    t5, 1b                      # let last error byte leave the wire first
-    li      t5, DRAIN_QUIET_ITER
+    li      t1, DRAIN_QUIET_CYCLES
+4:
+    li      t5, TIMER_ADDR
+    lw      t5, 0(t5)                   # (re)start the quiet window
 2:
     lbu     t0, 0(s1)
     andi    t0, t0, 0x01                # rx valid
     beqz    t0, 3f
     lbu     t0, 4(s1)                   # read (and so ack) the byte, then drop it
-    li      t5, DRAIN_QUIET_ITER        # a byte arrived: restart the quiet window
+    j       4b                          # a byte arrived: restart the quiet window
 3:
-    addi    t5, t5, -1
-    bnez    t5, 2b
+    li      t0, TIMER_ADDR
+    lw      t0, 0(t0)
+    sub     t0, t0, t5
+    bltu    t0, t1, 2b
     j       idle_or_stfail              # quiet long enough
 
 idle_or_stfail:    #  shared return point for code reachable from both the normal idle and the limited POST-fail idle (error_handler, connection_timeout_handler, timeout_handler, connect); resumes whichever is appropriate based on the last self-test outcome

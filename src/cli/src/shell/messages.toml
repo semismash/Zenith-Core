@@ -114,6 +114,10 @@ cpi = "CPI:                 {:.3f}"
 cpi_na = "CPI:                 n/a (no instructions counted)"
 loaduse = "Load-use stalls:     {}"
 brflush = "Branch flushes:      {}"
+brcount = "Branches:            {}"
+mispred = "Mispredicts:         {}"
+bracc = "Branch accuracy:     {:.2f} %"
+bracc_na = "Branch accuracy:     n/a (no branches counted)"
 
 [registers]
 header = "Registers after the program:"
@@ -176,7 +180,7 @@ Zenith Core BIOS CLI commands (`help <command>` for details)
  program      load <file.bin|file.hex> -r -v --offset= --telemode= --telereset= --register=
               run, verify
  memory       hexdump --offset=ADDR --size=COUNT
- telemetry    telemetry --mode= --reset= -r, status [-t | --telemetry=[cycles, instr, stall, stallpcnt, cpi, loaduse, brflush]]
+ telemetry    telemetry --mode= --reset= -r, status [-t | --telemetry=[cycles, instr, stall, stallpcnt, cpi, loaduse, brflush, brcount, mispred, bracc]]
  device       deviceinfo [--info=[arch, reg, rom, ram, mem, clk, baud]], sync, selftest
  raw bytes    sendbyte <byte>, sendbytes --bytes=[b0, b1, ...] --interval=N, sendmsg "message" (program running only)
  display      monitor [on|off], log [on|off], echo "message" [-t], clear
@@ -231,8 +235,9 @@ No arguments: show the current settings
 -r       Reset the counters now (0x73)
 Program telemetry tracking (0x71) is set by `load --telemode`, every load overwrites 0x71 and 0x72.'''
 status = '''
-status [-t | --telemetry=[cycles, instr, stall, stallpcnt, cpi, loaduse, brflush]]
-Telemetry counters (all of them by default). Stallpcnt = stalls per 100 instructions, cpi = cycles per instruction (both client side).'''
+status [-t | --telemetry=[cycles, instr, stall, stallpcnt, cpi, loaduse, brflush, brcount, mispred, bracc]]
+Telemetry counters (all of them by default). Stallpcnt = stalls per 100 instructions, cpi = cycles per instruction,
+bracc = correctly predicted branches in % (all three client side). Brcount, mispred and bracc cover conditional branches only.'''
 monitor = '''
 monitor [on | off]
 Prints every byte coming from the BIOS as [FROM BIOS] 0xNN. No argument shows the current status.'''
@@ -282,7 +287,7 @@ invalid_bool = "Error: expected true/false/on/off/1/0, got: {}"
 invalid_toggle = "Error: expected on/off/true/false, got: {}"
 invalid_profile = "Error: unknown profile '{}' (sim or fpga)"
 invalid_info = "Error: unknown --info item '{}' (arch, reg, rom, ram, mem, clk, baud)"
-invalid_telemetry = "Error: unknown --telemetry item '{}' (cycles, instr, stall, stallpcnt, cpi, loaduse, brflush)"
+invalid_telemetry = "Error: unknown --telemetry item '{}' (cycles, instr, stall, stallpcnt, cpi, loaduse, brflush, brcount, mispred, bracc)"
 invalid_bytes = "Error: not a byte (0 to 255): {}"
 invalid_hostport = "Error: expected host, host:port or :port, got: {}"
 invalid_seconds = "Error: expected a positive number of seconds, got: {}"

@@ -39,7 +39,13 @@ typedef enum Word {
     META_MISPR_C_0  = 32'h0000101C,     // I
     META_MISPR_C_1  = 32'h0000101D,     // I
     META_MISPR_C_2  = 32'h0000101E,     // I
-    META_MISPR_C_3  = 32'h0000101F      // I
+    META_MISPR_C_3  = 32'h0000101F,     // I
+
+    // TIMER
+    TIMER_C_0       = 32'h00001020,     // I; free-running cycle counter, no enable or clear, only reset by rst_n
+    TIMER_C_1       = 32'h00001021,     // I
+    TIMER_C_2       = 32'h00001022,     // I
+    TIMER_C_3       = 32'h00001023      // I
 
 } MMIOAddress;
 
@@ -116,6 +122,8 @@ module mmio_interface (
 
     // ----- ADD INPUT (READ PORTS) HERE -----
 
+    Word timer_count;               // free-running, wraps at 2^32 (~86 s at 50 MHz), software subtracts two reads
+
     Word rd_val;                    
     Resp rd_resp;                   
     always_comb begin                                                               
@@ -133,6 +141,7 @@ module mmio_interface (
             META_CYCLE_C_0: rd_val = meta_cycle_count;
             META_BR_C_0:    rd_val = meta_br_count;
             META_MISPR_C_0: rd_val = meta_mispred_count;
+            TIMER_C_0:      rd_val = timer_count;
             default:        rd_resp = RESP_SLVERR;                                  // unmapped MMIO word
         endcase                                                                     
     end                                                                             
@@ -152,7 +161,9 @@ module mmio_interface (
             p_meta_control  <= '0;
             uart_rx_ack     <= 1'b0;
             uart_rx_overrun_clr <= 1'b0;
+            timer_count     <= '0;
         end else begin
+            timer_count     <= timer_count + 1'b1;
 
             // initialization
             uart_tx_start   <= 1'b0;

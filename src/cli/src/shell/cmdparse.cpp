@@ -68,6 +68,9 @@ namespace cmdparse_mod {
                 else if (name == "cpi") out.insert(TelemetryParam::Cpi);
                 else if (name == "loaduse") out.insert(TelemetryParam::LoadUseStall);
                 else if (name == "brflush") out.insert(TelemetryParam::BranchFlush);
+                else if (name == "brcount") out.insert(TelemetryParam::BranchCount);
+                else if (name == "mispred") out.insert(TelemetryParam::Mispredict);
+                else if (name == "bracc") out.insert(TelemetryParam::BranchAcc);
                 else return std::unexpected(Error(ParseErr::InvalidTelemetryParam, item));
             }
             if (out.empty()) return std::unexpected(Error(ParseErr::InvalidTelemetryParam, std::string(text)));

@@ -92,7 +92,12 @@ struct Dut {
     Pred look(uint32_t pc) { drive(pc, false, Resolve{}); return peek(); }     // no clock, no state change
 
     // EX resolves one instruction (the lookup port sits on an address that never hits)
-    void resolve(const Resolve &r) { cycle(0x1FFC, false, r); }
+    void resolve(const Resolve &r) {    // [CHANGED] : one more idle cycle, the tables are written a cycle after EX
+        cycle(0x1FFC, false, r);
+        const bool mispredict = last_mispredict;
+        cycle(0x1FFC, false);
+        last_mispredict = mispredict;
+    }
     void jump(uint32_t pc, uint32_t target) { resolve({pc, target, false, true, true, look(pc)}); }
     void branch(uint32_t pc, uint32_t target, bool taken) { resolve({pc, target, true, false, taken, look(pc)}); }
 };
@@ -105,34 +110,37 @@ struct Model {
     std::vector<uint32_t> bht = std::vector<uint32_t>(BHT_N, 0);
     std::vector<int> pht = std::vector<int>(PHT_N, 0);
 
+    struct Write {                  // [CHANGED] : table writes decided in one cycle and applied in the next
+        bool repair = false, late = false, spec = false, spec_taken = false;
+        int widx = 0;
+        bool train = false, hit = false, taken = false;
+        uint32_t history = 0;
+        bool write = false, invalidate = false, uncond = false;
+        int wset = 0;
+        uint32_t tag = 0, target = 0;
+    } pending;
+
     static int bht_of(uint32_t pc) { return (pc >> 2) % BHT_N; }
     static int set_of(uint32_t pc) { return (pc >> 2) % SETS; }
     static uint32_t tag_of(uint32_t pc) { return (pc & 0x3FFFF) >> 2 >> BTB_IDX_BIT_C; }
 
     Pred cycle(uint32_t pc, bool valid, const Resolve &r) {
-        const bool miss = mispredicted(r), cf = r.is_branch || r.is_jump;
-
-        // which BHT entry is written this cycle
-        const bool repair = miss && r.is_branch && r.pred.hit;
-        const bool late = !repair && r.is_branch && !r.pred.hit;
-        const int widx = (repair || late) ? bht_of(r.pc) : bht_of(pc);
+        const Write &u = pending;   // [CHANGED] : what gets written this cycle was decided in the previous one
 
         // PHT, with the write forwarded to the read
         const uint32_t history = bht[bht_of(pc)];
-        const uint32_t train = r.pred.hit ? r.pred.history : bht[widx];
-        const int trained = r.taken ? (pht[train] < 3 ? pht[train] + 1 : 3) : (pht[train] > 0 ? pht[train] - 1 : 0);
-        const int counter = (r.is_branch && history == train) ? trained : pht[history];
+        const uint32_t train = u.hit ? u.history : bht[u.widx];
+        const int trained = u.taken ? (pht[train] < 3 ? pht[train] + 1 : 3) : (pht[train] > 0 ? pht[train] - 1 : 0);
+        const int counter = (u.train && history == train) ? trained : pht[history];
 
         // BTB: the set being written, forwarded to the read
-        const bool write = miss && cf, invalidate = r.pred.hit && !cf;
-        const int wset = set_of(r.pc);
-        Set next = btb[wset];
+        Set next = btb[u.wset];
         int match = -1;
-        for (int w = 0; w < WAYS; w++) if (next.way[w].valid && next.way[w].tag == tag_of(r.pc)) match = w;
-        if (invalidate) {
+        for (int w = 0; w < WAYS; w++) if (next.way[w].valid && next.way[w].tag == u.tag) match = w;
+        if (u.invalidate) {
             if (match >= 0) next.way[match].valid = false;
-        } else if (write) {
-            const Way entry{true, r.is_jump, tag_of(r.pc), (r.target & 0x3FFFF) >> 2};
+        } else if (u.write) {
+            const Way entry{true, u.uncond, u.tag, u.target};
             if (match >= 0) {
                 next.way[match] = entry;
             } else {
@@ -142,7 +150,7 @@ struct Model {
                 next.plru[0] ^= 1;
             }
         }
-        const Set &view = ((write || invalidate) && set_of(pc) == wset) ? next : btb[set_of(pc)];
+        const Set &view = ((u.write || u.invalidate) && set_of(pc) == u.wset) ? next : btb[set_of(pc)];
         int hit = -1;
         for (int w = WAYS - 1; w >= 0; w--) if (view.way[w].valid && view.way[w].tag == tag_of(pc)) hit = w;
 
@@ -157,17 +165,37 @@ struct Model {
         }
 
         // clock edge
-        if (r.is_branch) pht[train] = trained;
-        if (repair)     bht[widx] = shift(r.pred.history, r.taken);
-        else if (late)  bht[widx] = shift(bht[widx], r.taken);
-        else if (p.is_branch && valid && !miss) bht[widx] = shift(bht[widx], p.taken);
-        if (write || invalidate) {
-            btb[wset] = next;
+        if (u.train)    pht[train] = trained;
+        if (u.repair)    bht[u.widx] = shift(u.history, u.taken);
+        else if (u.late) bht[u.widx] = shift(bht[u.widx], u.taken);
+        else if (u.spec) bht[u.widx] = shift(bht[u.widx], u.spec_taken);
+        if (u.write || u.invalidate) {
+            btb[u.wset] = next;
         } else if (hit >= 0) {                      // read hits move the PLRU bits too
             Set &s = btb[set_of(pc)];
             s.plru[0] = hit < 2;
             s.plru[hit < 2 ? 1 : 2] = !(hit & 1);
         }
+
+        // [CHANGED] : this cycle's decisions, for the next one
+        const bool miss = mispredicted(r), cf = r.is_branch || r.is_jump;
+        Write n;
+        n.repair = miss && r.is_branch && r.pred.hit;
+        n.late = !n.repair && r.is_branch && !r.pred.hit;
+        n.widx = (n.repair || n.late) ? bht_of(r.pc) : bht_of(pc);
+        n.spec = !n.repair && !n.late && p.is_branch && valid && !miss;
+        n.spec_taken = p.taken;
+        n.train = r.is_branch;
+        n.hit = r.pred.hit;
+        n.taken = r.taken;
+        n.history = r.pred.history;
+        n.write = miss && cf;
+        n.invalidate = r.pred.hit && !cf;
+        n.uncond = r.is_jump;
+        n.wset = set_of(r.pc);
+        n.tag = tag_of(r.pc);
+        n.target = (r.target & 0x3FFFF) >> 2;
+        pending = n;
         return p;
     }
 };

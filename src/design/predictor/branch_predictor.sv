@@ -66,6 +66,24 @@ module branch_predictor (
     BranchHistory bh_write_cur;             // history stored at the BHT write index
     BranchHistory pht_write_history;        // which PHT counter to train
 
+    // registered copies of the table writes decided above, so that the BHT, PHT and BTB are updated one cycle after EX
+    // the branch outcome arrives too late in the cycle to also go through the tables (@ 50 MHz timing)
+    PCIndex bht_write_index_q;
+    logic bh_shift_q;
+    logic br_history_in_q;
+    logic bh_overwrite_q;
+    BranchHistory bh_in_q;
+    logic update_conf_q;
+    logic conf_inc_or_dec_q;
+    logic ex_btb_hit_q;
+    BranchHistory ex_br_history_q;
+    logic btb_write_en_q;
+    logic btb_invalidate_q;
+    BTBIndex btb_write_index_q;
+    PCTag btb_write_tag_q;
+    PCAddrNoUnused btb_write_tgt_q;
+    logic btb_write_uncond_q;
+
     always_comb begin
 
         // decode
@@ -108,7 +126,7 @@ module branch_predictor (
         end
 
         // without a lookup there is no carried history, so train with the stored one
-        pht_write_history = ex_btb_hit ? ex_br_history : bh_write_cur;
+        pht_write_history = ex_btb_hit_q ? ex_br_history_q : bh_write_cur;     // uses the registered EX values, the PHT is written a cycle later
 
         // pht update
         update_conf = ex_is_branch;
@@ -122,6 +140,43 @@ module branch_predictor (
 
     end
 
+    // holds this cycle's write decisions for one cycle; mispredict_out above is NOT delayed, fetch still redirects in the same cycle
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            bht_write_index_q  <= '0;
+            bh_shift_q         <= 1'b0;
+            br_history_in_q    <= 1'b0;
+            bh_overwrite_q     <= 1'b0;
+            bh_in_q            <= '0;
+            update_conf_q      <= 1'b0;
+            conf_inc_or_dec_q  <= 1'b0;
+            ex_btb_hit_q       <= 1'b0;
+            ex_br_history_q    <= '0;
+            btb_write_en_q     <= 1'b0;
+            btb_invalidate_q   <= 1'b0;
+            btb_write_index_q  <= '0;
+            btb_write_tag_q    <= '0;
+            btb_write_tgt_q    <= '0;
+            btb_write_uncond_q <= 1'b0;
+        end else begin
+            bht_write_index_q  <= bht_write_index;
+            bh_shift_q         <= bh_shift;
+            br_history_in_q    <= br_history_in;
+            bh_overwrite_q     <= bh_overwrite;
+            bh_in_q            <= {ex_br_taken_actual, ex_br_history[HISTORY_BIT_C - 1 : 1]};
+            update_conf_q      <= update_conf;
+            conf_inc_or_dec_q  <= conf_inc_or_dec;
+            ex_btb_hit_q       <= ex_btb_hit;
+            ex_br_history_q    <= ex_br_history;
+            btb_write_en_q     <= btb_write_en;
+            btb_invalidate_q   <= btb_invalidate;
+            btb_write_index_q  <= btb_write_index;
+            btb_write_tag_q    <= btb_write_tag;
+            btb_write_tgt_q    <= btb_write_tgt;
+            btb_write_uncond_q <= ex_is_jump;
+        end
+    end
+
     bht u_bht (
         // clock and reset
         .clk               (clk),
@@ -129,12 +184,12 @@ module branch_predictor (
         // INPUTS:
         .read_pc_index     (pc_index),
         // shifting in new history
-        .write_pc_index    (bht_write_index),
-        .bh_shift          (bh_shift),
-        .br_history_in     (br_history_in),
+        .write_pc_index    (bht_write_index_q),
+        .bh_shift          (bh_shift_q),
+        .br_history_in     (br_history_in_q),
         // overwriting history
-        .bh_overwrite      (bh_overwrite),
-        .bh_in             ({ex_br_taken_actual, ex_br_history[HISTORY_BIT_C - 1 : 1]}),
+        .bh_overwrite      (bh_overwrite_q), 
+        .bh_in             (bh_in_q), 
         // OUTPUTS:
         .bh_out            (bh_history),
         .bh_write_out      (bh_write_cur)
@@ -149,8 +204,8 @@ module branch_predictor (
         // INPUTS:
         .read_bh_in     (bh_history),
         // update confidence
-        .update_conf    (update_conf),
-        .inc_or_dec     (conf_inc_or_dec),
+        .update_conf    (update_conf_q),
+        .inc_or_dec     (conf_inc_or_dec_q),
         .write_bh_in    (pht_write_history),
         // OUTPUTS:
         .conf_state     (ph_conf_state)
@@ -164,12 +219,12 @@ module branch_predictor (
         .access_index    (btb_index), 
         .read_tag        (pc_tag),
         // for writing to cache
-        .write_enable    (btb_write_en),
-        .write_index     (btb_write_index),
-        .write_tag       (btb_write_tag),
-        .write_tgt       (btb_write_tgt),
-        .write_uncond    (ex_is_jump),
-        .invalidate      (btb_invalidate),
+        .write_enable    (btb_write_en_q),
+        .write_index     (btb_write_index_q), 
+        .write_tag       (btb_write_tag_q), 
+        .write_tgt       (btb_write_tgt_q),
+        .write_uncond    (btb_write_uncond_q),
+        .invalidate      (btb_invalidate_q),
         // OUTPUTS:
         .cache_hit       (btb_hit),
         .data_out        (btb_data)

@@ -302,6 +302,12 @@ namespace print_mod {
         }
         if (want(TelemetryParam::LoadUseStall)) emit_line(msgs.fmt("status.loaduse", c.load_use));
         if (want(TelemetryParam::BranchFlush)) emit_line(msgs.fmt("status.brflush", c.branch_flush));
+        if (want(TelemetryParam::BranchCount)) emit_line(msgs.fmt("status.brcount", c.br_count));
+        if (want(TelemetryParam::Mispredict)) emit_line(msgs.fmt("status.mispred", c.mispred_count));
+        if (want(TelemetryParam::BranchAcc)) {     // derived client side: correctly predicted conditional branches
+            if (c.br_count == 0) emit_line(msgs.get("status.bracc_na"));
+            else emit_line(msgs.fmt("status.bracc", 100.0 - static_cast<double>(c.mispred_count) * 100.0 / static_cast<double>(c.br_count)));
+        }
     }
 
     void Printer::render_registers(const rsp::EvRegisters& regs) {

@@ -42,6 +42,8 @@ namespace responses {
         uint32_t stall{0};
         uint32_t load_use{0};
         uint32_t branch_flush{0};
+        uint32_t br_count{0};       // conditional branches only
+        uint32_t mispred_count{0};
     };
 
     struct PostResults {
