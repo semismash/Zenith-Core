@@ -17,6 +17,7 @@ regenerates it.
 |---|---|
 | `run_all.py` | Entry point: builds the harness, runs the suites, prints a summary, exit code 0 only if all pass |
 | `harness/test_main.cpp` | Quiet Verilator testbench. Runs a ROM image until STOP/HALT/limit and writes a result file (registers, RAM window, cycle count, telemetry). `src/rtl_sim/sim_main.cpp` is untouched |
+| `harness/bp_test.cpp`, `harness/bp_tb.sv` | Branch predictor on its own: directed checks plus a random comparison with a C++ model |
 | `tools/rv32.py` | RV32I encoder + reference instruction-set simulator (ISS), result-file format |
 | `tools/asm.py` | Tiny label-resolving assembler used by the directed / stress programs |
 | `tools/gen_directed.py` | Builds every directed and stress program (`python3 tests/tools/gen_directed.py` prints the inventory) |
@@ -31,6 +32,9 @@ regenerates it.
 
 * **unit** - Python self-tests of the encoder, assembler, ISS and generators. Building the directed programs also
   checks every one of them against the ISS and against hand-computed values, so a wrong *test* is caught here.
+* **predictor** - builds `src/design/predictor/` alone in six configurations (the `BP_*` localparams of `rv32i.sv`
+  overridden in a copy under `build/test/predictor/`) and runs `harness/bp_test.cpp`. See
+  `docs/Branch_Predictor_Spec.md`.
 * **lint** - `verilator --lint-only -Wall`. Warnings are not failures by themselves: the count per warning type is
   compared with `golden/lint_baseline.json` and the suite fails only if a type gets *worse*. The first run records the
   baseline; `--update-baseline` re-records it (do this deliberately, in its own commit).

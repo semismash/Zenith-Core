@@ -84,4 +84,46 @@ package rv32i;
         else                        return REGION_NONE;
     endfunction
 
+    // NEW: branch predictor (see docs/Branch_Predictor_Spec.md)
+    localparam     BP_BHT_IDX_BITS  = 8;                // 2^n local histories (BHT), indexed by PC
+    localparam     BP_HIST_BITS     = 8;                // history length, so 2^n 2-bit counters (PHT)
+    localparam     BP_BTB_SETS_LOG2 = 5;                // 2^n BTB sets (at least 1)
+    /* verilator lint_off UNUSEDPARAM */   // used only by the predictor, remove once it is instantiated
+    localparam     BP_BTB_WAYS      = 4;                // power of two, at least 2
+    localparam bit BP_FWD           = 1'b0;             // 1: forward the pending table write to the lookup
+    localparam bit BP_SPEC_HIST     = 1'b0;             // 1: shift the history at lookup, repair it on a mispredict
+    /* verilator lint_on UNUSEDPARAM */
+
+    localparam BP_ADDR_BITS = $clog2(RAM_END);                          // code only exists below RAM_END (18 bits)
+    localparam BP_TGT_BITS  = BP_ADDR_BITS - 2;                         // targets are stored as word addresses
+    localparam BP_TAG_BITS  = BP_ADDR_BITS - 2 - BP_BTB_SETS_LOG2;
+
+    typedef enum logic [1:0] {
+        STRONG_NT   = 2'b00,
+        WEAK_NT     = 2'b01,
+        WEAK_T      = 2'b10,
+        STRONG_T    = 2'b11
+    } BranchConfidenceState;
+
+    typedef logic [BP_BHT_IDX_BITS-1:0]  BHTIndex;
+    typedef logic [BP_BTB_SETS_LOG2-1:0] BTBIndex;
+    typedef logic [BP_HIST_BITS-1:0]     BranchHistory;
+    typedef logic [BP_TGT_BITS-1:0]      BPTarget;
+    typedef logic [BP_TAG_BITS-1:0]      BTBTag;
+
+    typedef struct packed {                 // one BTB way (the valid bit is held separately, in flops)
+        logic    uncond;                    // JAL/JALR: always predicted taken on a hit
+        BTBTag   pc_tag;
+        BPTarget target_addr;
+    } BTBEntry;
+
+    typedef struct packed {                 // what a prediction carries down the pipeline, all zeros = "no lookup"
+        logic         looked_up;
+        logic         hit;
+        logic         uncond;
+        logic         taken;
+        BPTarget      target_addr;
+        BranchHistory history;              // history the prediction was made with
+    } BPInfo;
+
 endpackage

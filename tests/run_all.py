@@ -5,7 +5,7 @@
   python3 tests/run_all.py --suite random --seeds 200
   python3 tests/run_all.py --harness iss      # no Verilator: use the ISS stand-in (tests the runner itself)
 
-Suites: unit (Python self-tests), lint (Verilator warnings ratchet), directed (hand-written Zenith tests: ALU,
+Suites: unit (Python self-tests), predictor (branch predictor on its own, several configurations), lint (Verilator warnings ratchet), directed (hand-written Zenith tests: ALU,
 memory lanes, branches, jumps, hazards, x0, faults, ecall/ebreak), stress (small real programs: sorting, CRC32,
 sieve, recursion, matmul...), golden (cycle-exact + telemetry counts of every directed / stress program), random
 (random programs vs the reference ISS). Exit code 0 only if everything passed.
@@ -136,6 +136,56 @@ def suite_unit(res, args):
     for t in ("test_rv32.py", "test_directed.py"):
         rc, out = sh([sys.executable, os.path.join(TESTS, "tools", t)], timeout=600)
         res.add("unit", t, rc == 0, "\n".join(out.splitlines()[-20:]) if rc else "")
+
+
+# --------------------------------------------------------------------------------------------- predictor
+# NEW: the branch predictor is tested on its own, in several configurations (package localparams overridden)
+BP_CONFIGS = {
+    "default":  {},
+    "fwd":      {"BP_FWD": 1},
+    "spec":     {"BP_SPEC_HIST": 1},
+    "spec_fwd": {"BP_FWD": 1, "BP_SPEC_HIST": 1},
+    "small":    {"BP_BHT_IDX_BITS": 3, "BP_HIST_BITS": 4, "BP_BTB_SETS_LOG2": 1, "BP_BTB_WAYS": 2},
+    "wide":     {"BP_HIST_BITS": 6, "BP_BTB_SETS_LOG2": 2, "BP_BTB_WAYS": 8},
+}
+BP_MACROS = ("BP_BHT_IDX_BITS", "BP_HIST_BITS", "BP_BTB_SETS_LOG2", "BP_BTB_WAYS", "BP_FWD", "BP_SPEC_HIST")
+
+
+def suite_predictor(res, args):
+    print(f"[predictor] {len(BP_CONFIGS)} configurations")
+    with open(os.path.join(DESIGN, "rv32i.sv"), encoding="utf-8") as f:
+        package = f.read()
+    sources = sorted(os.path.join(DESIGN, "predictor", n) for n in os.listdir(os.path.join(DESIGN, "predictor"))
+                     if n.endswith(".sv"))
+    for name, overrides in BP_CONFIGS.items():
+        d = os.path.join(BUILD, "predictor", name)
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        text, values = package, {}
+        for key in BP_MACROS:
+            pattern = rf"(localparam\s+(?:bit\s+)?{key}\s*=\s*)(\d+'b[01]+|\d+)"
+            m = re.search(pattern, text)
+            if not m:
+                res.add("predictor", name, False, f"      {key} not found in rv32i.sv")
+                return
+            values[key] = overrides.get(key, int(m.group(2).split("b")[-1], 2 if "b" in m.group(2) else 10))
+            text = re.sub(pattern, lambda mm: mm.group(1) + str(values[key]), text, count=1)
+        with open(os.path.join(d, "rv32i.sv"), "w", encoding="utf-8") as f:
+            f.write(text)
+        obj = os.path.join(d, "obj")
+        cmd = [args.verilator, "--cc", "--exe", "--build", "-j", str(args.jobs), "-Wno-fatal", "--Mdir", rel(obj),
+               "--top-module", "bp_tb", "-CFLAGS", " ".join(f"-D{k}={v}" for k, v in values.items()),
+               rel(os.path.join(d, "rv32i.sv")), *[rel(s) for s in sources],
+               rel(os.path.join(TESTS, "harness", "bp_tb.sv")), rel(os.path.join(TESTS, "harness", "bp_test.cpp"))]
+        rc, out = sh(cmd, cwd=ROOT)
+        with open(os.path.join(d, "build.log"), "w") as f:
+            f.write(out)
+        if rc != 0:
+            res.add("predictor", name, False, "\n".join(out.splitlines()[-20:]))
+            continue
+        exe = os.path.join(obj, "Vbp_tb.exe" if os.path.exists(os.path.join(obj, "Vbp_tb.exe")) else "Vbp_tb")
+        rc, out = sh([exe], cwd=d, timeout=300)
+        res.add("predictor", name, rc == 0, "\n".join(out.splitlines()[-20:]) if rc else "")
 
 
 def suite_lint(res, args):
@@ -389,7 +439,7 @@ def suite_golden(res, args, hcmd, cases):
 # ---------------------------------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--suite", action="append", choices=["unit", "lint", "directed", "stress", "golden", "random"],
+    ap.add_argument("--suite", action="append", choices=["unit", "predictor", "lint", "directed", "stress", "golden", "random"],
                     help="repeatable; default: all")
     ap.add_argument("--seeds", type=int, default=50)
     ap.add_argument("--first-seed", type=int, default=0)
@@ -404,12 +454,14 @@ def main():
     ap.add_argument("--golden-file", help="golden file to use instead of tests/golden/cycles.json")
     ap.add_argument("--keep", action="store_true", help="keep artifacts of passing cases too")
     args = ap.parse_args()
-    suites = args.suite or ["unit", "lint", "directed", "stress", "golden", "random"]
+    suites = args.suite or ["unit", "predictor", "lint", "directed", "stress", "golden", "random"]
 
     os.makedirs(BUILD, exist_ok=True)
     res = Results()
     if "unit" in suites:
         suite_unit(res, args)
+    if "predictor" in suites and args.harness != "iss":
+        suite_predictor(res, args)
     if "lint" in suites:
         suite_lint(res, args)
     needs_rtl = {"directed", "stress", "golden", "random"} & set(suites)

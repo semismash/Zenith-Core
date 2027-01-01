@@ -1,138 +1,158 @@
-import rv32i::*;
+// NOTE: Reworked using AI from the programmer's original riscVia predictor, following docs/Branch_Predictor_Spec.md.
+// NEW: request-time predictor: looked up with the fetch address (no instruction needed), trained when the
+//      instruction resolves in EX. NOT instantiated yet. Correctness never depends on it: EX checks every prediction.
 
-module branch_predictor (
+module branch_predictor import rv32i::*; (
     // clk and reset
     input logic clk,
     input logic rst_n,
     // INPUTS:
-    // from instruction fetch stage
-    input Instruction instr,
-    input Word pc,
-    // from ID/EX pipeline reg and EX phase for validating branch prediction
-    input Word ex_pc,
-    input logic ex_is_branch,
-    input logic ex_br_taken_predict,
-    input logic ex_br_taken_actual,
-    input BranchHistory ex_br_history,  // OLD "correct" history carried from IF, used to restore/index on misprediction
-    input logic ex_btb_hit,
-    input Word ex_br_target,
-    input logic predict_valid,          // check if prediction is valid, and not stalling to advance
+    // from fetch
+    input Word lookup_pc,               // address being requested from the sequential path
+    input logic lookup_fire,            // that request is accepted this cycle (only matters for BP_SPEC_HIST)
+    // from EX
+    input logic res_valid,              // high for exactly one cycle per instruction leaving EX
+    input logic res_is_branch,          // conditional branch
+    input logic res_is_jump,            // JAL / JALR
+    input logic res_taken,              // actual outcome (1 for jumps)
+    input Word res_pc,
+    input Word res_target,              // actual target
+    input BPInfo res_info,              // what was predicted for this instruction
     // OUTPUTS:
-    // to PC
-    output logic branch_taken,      // high when branch taken (also to IF/ID)
-    output Word pc_addr,             // override PC input accordingly to set to new value
-    // to IF/ID
-    output logic is_branch_out,             // to IF/ID
-    output BranchHistory br_history_out,    // to IF/ID 
-    output logic btb_hit_out,
-    output logic mispredict_out             // only overrides or flushes on a genuine misprediction
+    // to fetch
+    output BPInfo pred_info,            // to be carried with the instruction (pred_info.taken = redirect the next request)
+    output Word pred_pc                 // predicted target
 );
 
-    OpCode  opcode;
-    PCIndex pc_index; // 8 pc index bits
-    PCTag   pc_tag;   // 22 pc tag bits
+    // only word-aligned PCs / targets below 2^BP_ADDR_BITS fit in the BTB
+    function automatic logic representable(input Word addr);
+        return (addr[DATA_WIDTH-1:BP_ADDR_BITS] == '0) && (addr[1:0] == 2'b00);
+    endfunction
 
-    // connection ports
-    BranchHistory bh_history;    // current bht read for pc_index
-    BranchConfidenceState ph_conf_state;
-    logic btb_hit;
+    // ---------------------------------------------------------------- update stage
+    // The resolve inputs are registered first, so no late EX signal reaches a table in the same cycle.
+    logic u_valid, u_is_branch, u_is_jump, u_taken, u_pc_ok, u_tgt_ok;
+    BPTarget u_pc_word;                 // PC without the byte offset
+    BPTarget u_target;
+    BPInfo u_info;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            u_valid     <= 1'b0;
+            u_is_branch <= 1'b0;
+            u_is_jump   <= 1'b0;
+            u_taken     <= 1'b0;
+            u_pc_ok     <= 1'b0;
+            u_tgt_ok    <= 1'b0;
+            u_pc_word   <= '0;
+            u_target    <= '0;
+            u_info      <= '0;
+        end else begin
+            // a non-control-flow instruction only matters if the BTB wrongly claimed it
+            u_valid     <= res_valid && (res_is_branch || res_is_jump || res_info.hit);
+            u_is_branch <= res_is_branch;
+            u_is_jump   <= res_is_jump;
+            u_taken     <= res_taken;
+            u_pc_ok     <= representable(res_pc);
+            u_tgt_ok    <= representable(res_target);
+            u_pc_word   <= res_pc[BP_ADDR_BITS-1:2];
+            u_target    <= res_target[BP_ADDR_BITS-1:2];
+            u_info      <= res_info;
+        end
+    end
+
+    // ---------------------------------------------------------------- BTB
     BTBEntry btb_data;
-    logic take_branch;
-    PCAddrNoUnused branch_target;
-
-    logic misprediction;
-    assign misprediction = ex_is_branch && (ex_br_taken_predict != ex_br_taken_actual);
-    assign mispredict_out = misprediction;
-
-    // SPECULATION
-    PCIndex bht_write_index;
-    logic bh_shift;
-    logic br_history_in;
-    logic bh_overwrite;
-
-    // VERIFICATION
-    logic update_conf;
-    logic conf_inc_or_dec;
-    logic btb_write_en;
-    PCIndex btb_write_index;
-    PCTag btb_write_tag;
-    PCAddrNoUnused btb_write_tgt;
+    logic btb_hit;
+    logic btb_write_en, btb_invalidate;
 
     always_comb begin
+        btb_write_en   = u_valid && (u_is_branch || u_is_jump) && u_taken && u_pc_ok && u_tgt_ok;
+        btb_invalidate = u_valid && u_pc_ok &&
+                         ( !(u_is_branch || u_is_jump)                      // false hit
+                         || (u_is_branch && !u_taken && u_info.hit && u_info.uncond)  // jump entry on a branch
+                         || (u_taken && !u_tgt_ok) );                       // new target cannot be stored
+    end
 
-        // decode
-        opcode = OpCode'(instr[6:0]);
-        pc_index = pc[9:2];
-        pc_tag = pc[31:10];
+    // ---------------------------------------------------------------- BHT / PHT
+    BHTIndex lk_bht_index, u_bht_index;
+    BranchHistory bh_history;           // history used by this lookup
+    BranchHistory u_bh_cur;             // stored history of the resolving branch
+    BranchHistory train_history;        // PHT entry to train
+    BranchHistory u_bh_new;
+    BranchHistory bht_wdata;
+    BHTIndex bht_windex;
+    BranchConfidenceState ph_conf_state;
+    logic take_branch;
+    BPTarget branch_target;
+    logic lookup_hit;
+    logic u_bht_write, spec_write;
+    logic shifted_at_lookup;
 
-        // intiailzie
-        is_branch_out = 1'b0;
-        branch_taken = 1'b0;
-        btb_hit_out = 1'b0;
-        pc_addr = pc + 32'd4;   // pc is + 4 extra
+    assign lk_bht_index = lookup_pc[2 +: BP_BHT_IDX_BITS];
+    assign u_bht_index  = u_pc_word[0 +: BP_BHT_IDX_BITS];
+    assign lookup_hit   = btb_hit && representable(lookup_pc);
 
-        // if stage prediction
-        if (opcode == OP_B) begin
-            is_branch_out = 1'b1;
-            btb_hit_out = btb_hit;
-            branch_taken = take_branch;
-            if (branch_taken) begin
-                pc_addr = {branch_target, 2'b00}; // append 00 at the end to get back full address
-            end
-        end
+    always_comb begin
+        // train the counter that made the prediction; without a lookup there is none, so use the current history
+        train_history = u_info.looked_up ? u_info.history : u_bh_cur;
 
-        if (misprediction) begin
-            bht_write_index = ex_pc[9:2];
-            bh_overwrite = 1'b1;
-            bh_shift = 1'b0;
-            br_history_in = 1'b0;
+        // with speculative history, a conditional hit has already shifted in its predicted direction
+        shifted_at_lookup = BP_SPEC_HIST && u_info.hit && !u_info.uncond;
+        if (shifted_at_lookup) begin
+            u_bht_write = u_valid && u_is_branch && (u_taken != u_info.taken);     // repair, with the actual outcome
+            u_bh_new    = {u_taken, u_info.history[BP_HIST_BITS-1:1]};
         end else begin
-            bht_write_index = pc_index;
-            bh_overwrite = 1'b0;
-            bh_shift = is_branch_out && predict_valid; // only shift this instruction if advancing, not if stalled
-            br_history_in = take_branch;
+            u_bht_write = u_valid && u_is_branch;
+            u_bh_new    = {u_taken, u_bh_cur[BP_HIST_BITS-1:1]};                   // newest outcome in the MSB
         end
-
-        // pht update
-        update_conf = ex_is_branch;
-        conf_inc_or_dec = ex_br_taken_actual; // increment if actually taken, decrement if actually not taken
-        // btb update
-        btb_write_en = misprediction;
-        btb_write_index = ex_pc[9:2];
-        btb_write_tag = ex_pc[31:10];
-        btb_write_tgt = ex_br_target[31:2];
 
     end
 
+    // separate block on purpose: this one reads the lookup result, the one above feeds it (through BP_FWD)
+    always_comb begin
+        // one write port: the resolving branch wins over a speculative shift
+        spec_write = BP_SPEC_HIST && lookup_fire && lookup_hit && !btb_data.uncond && !u_bht_write;
+        bht_windex = u_bht_write ? u_bht_index : lk_bht_index;
+        bht_wdata  = u_bht_write ? u_bh_new    : {take_branch, bh_history[BP_HIST_BITS-1:1]};
+    end
+
+    // ---------------------------------------------------------------- outputs
+    always_comb begin
+        pred_info = '{
+            looked_up:   1'b1,
+            hit:         lookup_hit,
+            uncond:      lookup_hit && btb_data.uncond,
+            taken:       take_branch,
+            target_addr: branch_target,
+            history:     bh_history
+        };
+        pred_pc = Word'({branch_target, 2'b00});     // append 00 at the end to get back full address
+    end
+
     bht u_bht (
-        // clock and reset
         .clk               (clk),
-        .rst_n             (rst_n),
         // INPUTS:
-        .read_pc_index     (pc_index),
-        // shifting in new history
-        .write_pc_index    (bht_write_index),
-        .bh_shift          (bh_shift),
-        .br_history_in     (br_history_in),
-        // overwriting history
-        .bh_overwrite      (bh_overwrite),
-        .bh_in             (ex_br_history),
+        .read_pc_index     (lk_bht_index),
+        .update_pc_index   (u_bht_index),
+        .write_enable      (u_bht_write || spec_write),
+        .write_pc_index    (bht_windex),
+        .write_history     (bht_wdata),
+        .fwd_enable        (BP_FWD && u_bht_write),
+        .fwd_history       (u_bh_new),
         // OUTPUTS:
-        .bh_out            (bh_history)
+        .bh_out            (bh_history),
+        .update_bh_out     (u_bh_cur)
     );
 
-    assign br_history_out = bh_history;
-
     pht u_pht (
-        // clock and reset
         .clk            (clk),
-        .rst_n          (rst_n),
         // INPUTS:
         .read_bh_in     (bh_history),
         // update confidence
-        .update_conf    (update_conf),
-        .inc_or_dec     (conf_inc_or_dec),
-        .write_bh_in    (ex_br_history),
+        .update_conf    (u_valid && u_is_branch),
+        .inc_or_dec     (u_taken),
+        .write_bh_in    (train_history),
         // OUTPUTS:
         .conf_state     (ph_conf_state)
     );
@@ -142,13 +162,15 @@ module branch_predictor (
         .clk             (clk),
         .rst_n           (rst_n),
         // INPUTS:
-        .access_index    (pc_index),
-        .read_tag        (pc_tag),
-        // for writing to cache
+        .access_index    (lookup_pc[2 +: BP_BTB_SETS_LOG2]),
+        .read_tag        (lookup_pc[BP_ADDR_BITS-1 : 2 + BP_BTB_SETS_LOG2]),
+        // for updating the cache
         .write_enable    (btb_write_en),
-        .write_index     (btb_write_index),
-        .write_tag       (btb_write_tag),
-        .write_tgt       (btb_write_tgt),
+        .invalidate      (btb_invalidate),
+        .write_index     (u_pc_word[0 +: BP_BTB_SETS_LOG2]),
+        .write_tag       (u_pc_word[BP_TGT_BITS-1 : BP_BTB_SETS_LOG2]),
+        .write_tgt       (u_target),
+        .write_uncond    (u_is_jump),
         // OUTPUTS:
         .cache_hit       (btb_hit),
         .data_out        (btb_data)
@@ -157,7 +179,7 @@ module branch_predictor (
     branch_eval u_branch_eval (
         // INPUTS:
         .conf_state_in    (ph_conf_state),
-        .btb_hit          (btb_hit),
+        .btb_hit          (lookup_hit),
         .btb_entry        (btb_data),
         // OUTPUTS:
         .take_branch      (take_branch),
