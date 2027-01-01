@@ -170,7 +170,7 @@ def suite_predictor(res, args):
             f.write(text)
         obj = os.path.join(d, "obj")
         cmd = [args.verilator, "--cc", "--exe", "--build", "-j", str(args.jobs), "-Wno-fatal", "--Mdir", rel(obj),
-               "--top-module", "bp_tb", "-CFLAGS", " ".join(f"-D{k}={v}" for k, v in values.items()),
+               "--top-module", "bp_tb", "-CFLAGS", " ".join(["-O2"] + [f"-D{k}={v}" for k, v in values.items()]),
                rel(os.path.join(d, "rv32i.sv")), *[rel(s) for s in sources],
                rel(os.path.join(TESTS, "harness", "bp_tb.sv")), rel(os.path.join(TESTS, "harness", "bp_test.cpp"))]
         rc, out = sh(cmd, cwd=ROOT)
