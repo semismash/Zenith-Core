@@ -1,0 +1,23 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Sun Dec 27 17:45:35 2026
+# Process ID         : 47760
+# Current directory  : C:/ExecutionEngine/Zenith-Core
+# Command line       : vivado.exe -mode batch -source fpga/program.tcl -tclargs fpga/out/lyra_0101101001011010_w16_50.bit
+# Log file           : C:/ExecutionEngine/Zenith-Core/vivado.log
+# Journal file       : C:/ExecutionEngine/Zenith-Core\vivado.jou
+# Running On         : LAPTOP-LUMHH595
+# Platform           : Windows Server 2016 or Windows 10
+# Operating System   : 26300
+# Processor Detail   : 13th Gen Intel(R) Core(TM) i7-13650HX
+# CPU Frequency      : 2803 MHz
+# CPU Physical cores : 14
+# CPU Logical cores  : 20
+# Host memory        : 16944 MB
+# Swap memory        : 23102 MB
+# Total Virtual      : 40047 MB
+# Available Virtual  : 7201 MB
+#-----------------------------------------------------------
